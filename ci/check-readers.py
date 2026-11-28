@@ -907,7 +907,7 @@ jobs.append(f'union:{copies / "union-source.bin"}:{copies / "union.bin"}')
 print(run([copies / 'copy', *jobs]).decode().strip(), flush=True)
 
 empty_copy = run([capnp, 'encode', fixture / 'readers.capnp', 'Example'],
-                 data=b'(text = "", data = 0x"", child = ())')
+                 data=b'(text = "", data = "", child = ())')
 for mode in [0, 1, 2]:
     for segment_size in [None, 1, 4]:
         stem = f'message-{mode}-{segment_size}'

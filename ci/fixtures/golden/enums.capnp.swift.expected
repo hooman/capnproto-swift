@@ -26,6 +26,7 @@ public enum Capnp_e0e5000000000001 {
         public static var _capnpTypeID: UInt64 { 16205358834162597921 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         /// No default: red.
         public var `primary`: Capnp_e0e5000000000001.`Color`? {
             Capnp_e0e5000000000001.`Color`(rawValue: _capnpRaw_primary)
@@ -75,6 +76,7 @@ public enum Capnp_e0e5000000000001 {
             public static var _capnpTypeID: UInt64 { 10986351786867890725 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public var `tone`: Capnp_e0e5000000000001.`PaletteReader`.`Mood`? {
                 Capnp_e0e5000000000001.`PaletteReader`.`Mood`(rawValue: _capnpRaw_tone)
             }
@@ -88,6 +90,7 @@ public enum Capnp_e0e5000000000001 {
             public static var _capnpTypeID: UInt64 { 12902112215199986812 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public enum _CapnpWhich: UInt16 {
                 case `none` = 0
                 case `shade` = 1
@@ -139,12 +142,20 @@ public enum Capnp_e0e5000000000001 {
         public mutating func `clearColors`() {
             _capnpBuilder.clearPointer(at: 0)
         }
+        /// Copy `value`, and everything below it, into this field, keeping its sizes.
+        public mutating func `setColors`(_ value: CapnpRuntime.EnumList<Capnp_e0e5000000000001.`Color`>) {
+            _capnpBuilder.setList(value._capnpListReader, at: 0)
+        }
         @_lifetime(&self)
         public mutating func `initGrid`(count: Int) -> CapnpRuntime.ListListBuilder<CapnpRuntime.EnumListBuilder<Capnp_e0e5000000000001.`Color`>> {
             return _capnpBuilder.initList(CapnpRuntime.ListListBuilder<CapnpRuntime.EnumListBuilder<Capnp_e0e5000000000001.`Color`>>.self, at: 1, count: count)
         }
         public mutating func `clearGrid`() {
             _capnpBuilder.clearPointer(at: 1)
+        }
+        /// Copy `value`, and everything below it, into this field, keeping its sizes.
+        public mutating func `setGrid`(_ value: CapnpRuntime.CapnpList<CapnpRuntime.EnumList<Capnp_e0e5000000000001.`Color`>>) {
+            _capnpBuilder.setList(value._capnpListReader, at: 1)
         }
         public func `level`() -> Capnp_e0e5000000000002.`Level`? {
             Capnp_e0e5000000000002.`Level`(rawValue: _capnpBuilder.data(at: 2, default: UInt16(0)))

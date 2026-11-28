@@ -16,6 +16,7 @@ public enum Capnp_d0c5000000000001 {
         public static var _capnpTypeID: UInt64 { 15043430130301009937 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         /// Horizontal position.
         public var `x`: Int32 {
             _capnpReader.data(at: 0, default: Int32(0))
@@ -42,6 +43,7 @@ public enum Capnp_d0c5000000000001 {
             public static var _capnpTypeID: UInt64 { 11782606031433537172 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             /// Draw heavier.
             public var `bold`: Bool {
                 _capnpReader.data(at: 80, default: false)
@@ -54,6 +56,7 @@ public enum Capnp_d0c5000000000001 {
             public static var _capnpTypeID: UInt64 { 14729968271307955189 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public enum _CapnpWhich: UInt16 {
                 case `dot` = 0
                 case `circle` = 1
@@ -78,6 +81,7 @@ public enum Capnp_d0c5000000000001 {
             public static var _capnpTypeID: UInt64 { 15043430130301009938 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public var `n`: UInt8 {
                 _capnpReader.data(at: 0, default: UInt8(0))
             }
@@ -192,6 +196,7 @@ public enum Capnp_d0c5000000000001 {
         public static var _capnpTypeID: UInt64 { 15043430130301009939 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public var `value`: UInt16 {
             _capnpReader.data(at: 0, default: UInt16(0))
         }

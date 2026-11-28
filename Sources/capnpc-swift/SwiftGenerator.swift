@@ -231,6 +231,7 @@ struct SwiftGenerator {
             "    public static var _capnpTypeID: UInt64 { \(node.id) }",
             "    @_lifetime(copy reader)",
             "    public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }",
+            "    public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }",
         ]
         if node.discriminantCount > 0 {
             lines += ["    public enum _CapnpWhich: UInt16 {"]
@@ -415,14 +416,17 @@ struct SwiftGenerator {
 
     // MARK: - Builders
     //
-    // Each struct's builder is one block after its reader, so reader output is unchanged;
-    // nested structs' and groups' builders nest inside it, as the readers do. Accessors are
+    // Each struct's builder is one block after its reader; nested structs' and groups'
+    // builders nest inside it, as the readers do. Readers expose their runtime view only as
+    // `_capnpStructReader`, which the copy setters and the generic `setRoot` use. Accessors are
     // methods (`foo()`, `setFoo(_:)`, `initFoo()`, `clearFoo()`), because on Swift 6.4.2 a
     // public get/set property on a noncopyable view emits an allocating `modify` coroutine.
     // Setting any union member first zeroes every member's storage, then writes the
     // discriminant, so no inactive member's bits or subtree survive. Text takes a
     // `UTF8Span` (so only valid UTF-8 is written), data a `Span<UInt8>`, and a list field
-    // `initFoo(count:)` returns a typed runtime list builder.
+    // `initFoo(count:)` returns a typed runtime list builder. Struct and list fields also get
+    // a copy setter, `setFoo(_:)` taking the field's reader type, which deep-copies it (copy
+    // from reader); groups get none.
 
     /// The type names a declaration generates in its scope: a struct has a reader and a builder.
     private func generatedTypeNames(_ node: SchemaNode) throws -> [String] {
@@ -544,6 +548,9 @@ struct SwiftGenerator {
                         "        _capnpBuilder.clearPointer(at: \(field.offset))",
                         "    }",
                     ]
+                lines += try copySetter(
+                    member("set" + upper), reader: swiftType(field.type),
+                    call: "setStruct(value._capnpStructReader", field: field, prelude: prelude)
             case .text, .data:
                 let isText: Bool
                 if case .text = field.type { isText = true } else { isText = false }
@@ -575,6 +582,9 @@ struct SwiftGenerator {
                         "        _capnpBuilder.clearPointer(at: \(field.offset))",
                         "    }",
                     ]
+                lines += try copySetter(
+                    member("set" + upper), reader: swiftType(field.type),
+                    call: "setList(value._capnpListReader", field: field, prelude: prelude)
             case .unsupported(let kind):
                 throw CompilerFailure("unsupported field type \(kind)")
             }
@@ -584,6 +594,17 @@ struct SwiftGenerator {
         }
         lines.append("}")
         return lines
+    }
+
+    /// A copy setter (copy from reader): deep-copy a reader of the field's type into it, after
+    /// the union prelude, if any.
+    private func copySetter(
+        _ method: String, reader: String, call: String, field: SchemaField, prelude: [String]
+    ) -> [String] {
+        [
+            "    /// Copy `value`, and everything below it, into this field, keeping its sizes.",
+            "    public mutating func \(method)(_ value: \(reader)) {",
+        ] + prelude + ["        _capnpBuilder.\(call), at: \(field.offset))", "    }"]
     }
 
     /// The runtime list builder for a list of `element`.

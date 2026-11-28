@@ -31,6 +31,12 @@ extension MessageBuilder {
         Copier.copyStruct(root, in: &storage, state: &state, slot: slot, depth: 1)
         _ = Copier.sound(root.context, &state)
     }
+
+    /// Copy the generated reader `root`, and everything below it, as this message's root. See
+    /// ``setRoot(_:)-(StructReader)`` for what is kept, and for errors.
+    public mutating func setRoot<Root: CapnpStructReader & ~Escapable>(_ root: borrowing Root) {
+        setRoot(root._capnpStructReader)
+    }
 }
 
 extension StructBuilder {

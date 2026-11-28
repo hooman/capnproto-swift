@@ -558,6 +558,7 @@ struct ResolverTests {
             let reader: StructReader
             @_lifetime(copy reader)
             init(_ reader: consuming StructReader) { self.reader = reader }
+            var _capnpStructReader: StructReader { @_lifetime(copy self) get { reader } }
             var value: UInt64 { reader.data(at: 0, default: UInt64(0)) }
         }
 

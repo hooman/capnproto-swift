@@ -12,6 +12,7 @@ public enum Capnp_a11071a7ed000001 {
         public static var _capnpTypeID: UInt64 { 11605901205783445521 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public var `id`: UInt64 {
             _capnpReader.data(at: 0, default: UInt64(0))
         }

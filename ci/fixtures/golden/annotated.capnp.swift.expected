@@ -12,6 +12,7 @@ public enum Capnp_a11071a7ed000002 {
         public static var _capnpTypeID: UInt64 { 11605901205783445538 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public var `value`: UInt32 {
             _capnpReader.data(at: 0, default: UInt32(5))
         }
@@ -30,6 +31,7 @@ public enum Capnp_a11071a7ed000002 {
             public static var _capnpTypeID: UInt64 { 11605901205783445539 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public var `x`: Int8 {
                 _capnpReader.data(at: 0, default: Int8(0))
             }
@@ -40,6 +42,7 @@ public enum Capnp_a11071a7ed000002 {
             public static var _capnpTypeID: UInt64 { 14214041445927448478 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public enum _CapnpWhich: UInt16 {
                 case `idle` = 0
                 case `count` = 1
@@ -61,6 +64,7 @@ public enum Capnp_a11071a7ed000002 {
             public static var _capnpTypeID: UInt64 { 17388589559997413263 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public var `flag`: Bool {
                 _capnpReader.data(at: 64, default: false)
             }
@@ -85,6 +89,10 @@ public enum Capnp_a11071a7ed000002 {
         }
         public mutating func `clearThing`() {
             _capnpBuilder.clearPointer(at: 0)
+        }
+        /// Copy `value`, and everything below it, into this field, keeping its sizes.
+        public mutating func `setThing`(_ value: Capnp_a11071a7ed000001.`ThingReader`) {
+            _capnpBuilder.setStruct(value._capnpStructReader, at: 0)
         }
         @_lifetime(&self)
         public mutating func `choice`() -> Capnp_a11071a7ed000002.`BoxBuilder`.`choiceBuilder` {

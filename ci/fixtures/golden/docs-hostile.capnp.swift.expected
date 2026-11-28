@@ -14,6 +14,7 @@ public enum Capnp_d0c5000000000002 {
         public static var _capnpTypeID: UInt64 { 15043430130301009953 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         /// cr:
         /// public var injected: Int { 0 }
         public var `a`: Int32 {
