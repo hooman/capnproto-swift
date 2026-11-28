@@ -82,6 +82,20 @@ for library_path in json.loads(host_target)['paths']['runtimeLibraryPaths']:
 run([swiftc, *flags, *link_flags, '-O', '-I', host, generated, fixture / 'verify.swift',
      fixture / 'main.swift', host / 'runtime.o', '-o', host / 'verify'])
 
+def copy_oracle(source, copied):
+    """Copy the root of the message at `source` in C++ and in Swift; they must match exactly.
+
+    `capnp convert binary:binary` copies through MallocMessageBuilder::setRoot(reader)
+    (capnp/compiler/capnp.c++, writeConversion). A fixed segment size larger than any fixture
+    keeps the C++ copy in one segment, as the Swift builder writes it.
+    """
+    copied.write_bytes(run([capnp, 'convert', 'binary:binary', '--segment-size=1000000'],
+                           data=source.read_bytes()))
+    result = run([host / 'verify', '--copy', source, copied]).decode().strip()
+    assert result.startswith('PASS copy '), result
+    return result
+
+
 full = b"""(boolField = false, text = "hi!", data = 0x"00ff", child = (id = 99, name = "x"),
 children = [(id = 11), (id = 22)], bits = [true, false, true], numbers = [0, 11, 4000000000],
 texts = ["a", "b"], blobs = [0x"01", 0x"02"], matrix = [[11], [21, 22]],
@@ -115,6 +129,9 @@ for mode, typename, message in [(0, 'Example', b'()'), (1, 'Example', full),
         result = run([host / 'verify', '--pack', path, packed]).decode().strip()
         assert result.startswith('PASS pack '), result
         print(f'segments={segments}: ' + result, flush=True)
+        # Copy from reader: copying the root is byte-identical to C++'s setRoot(reader).
+        result = copy_oracle(path, work / f'message-{mode}-{segment_size}.copied')
+        print(f'segments={segments}: ' + result, flush=True)
 
 # Packed output's edge rules, against the live encoder: a zero run past 256 words, a literal
 # (all-nonzero) run past 255 words that continues into a list, words with one and with two zero
@@ -136,6 +153,27 @@ for segment_size in [None, 1, 4, 64]:
     assert result.startswith('PASS pack '), result
     segments = struct.unpack_from('<I', unpacked_path.read_bytes())[0] + 1
     print(f'packing edges, segments={segments}: ' + result, flush=True)
+
+# Copy from reader's edge cases (ci/fixtures/copying.capnp), against the C++ copy. With small
+# segments the source has far and double-far pointers, which the copy turns into near ones.
+copying = b"""(id = 7, flag = true, name = "copy", blob = 0x"010203",
+bits = [true, false, true, true, false, true, false, false, true, true, true],
+numbers = [1, 2, 3], wide = [18446744073709551615, 0, 42], none = [], voids = [void, void],
+matrix = [[1], [], [2, 3, 4]], texts = ["a", "", "ccc"],
+children = [(id = 1, name = "one"), (id = 2, child = (id = 3, blob = 0x"ff")), ()],
+child = (id = 4, child = (id = 5, child = (id = 6, texts = ["deep"]))),
+empty = (), empties = [(), (), ()], noChildren = [])"""
+for segment_size in [None, 1, 4, 64]:
+    command = [capnp, 'encode', fixture / 'copying.capnp', 'Node']
+    if segment_size:
+        command += [f'--segment-size={segment_size}']
+    source = work / f'copying-{segment_size}.bin'
+    source.write_bytes(run(command, data=copying))
+    segments = struct.unpack_from('<I', source.read_bytes())[0] + 1
+    if segment_size in (1, 4):
+        assert segments > 1
+    result = copy_oracle(source, work / f'copying-{segment_size}.copied')
+    print(f'copying edges, segments={segments}: ' + result, flush=True)
 
 if not args.skip_compile_fail:
     output = run([

@@ -5,7 +5,9 @@
 // encoding: unpacking must reproduce it byte for byte, and each timed iteration includes
 // the unpack into fixed storage. With `--pack <unpacked> <packed>`, Packed.pack of the unpacked
 // encoding must reproduce what `capnp encode --packed` wrote, byte for byte, and
-// Packed.packedFrameByteCount must agree.
+// Packed.packedFrameByteCount must agree. With `--copy <message> <copied>`, copying the
+// message's root into a builder (MessageBuilder.setRoot) must reproduce what C++ wrote for
+// `capnp convert binary:binary`, which copies through setRoot(reader), byte for byte.
 
 import CapnpRuntime
 import Foundation
@@ -32,6 +34,40 @@ if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--pack" {
         )
     }
     print("PASS pack bytes=\(unpacked.count) packed=\(result.written)")
+    exit(0)
+}
+
+if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--copy" {
+    let source = try [UInt8](Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])))
+    let expected = try [UInt8](Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[3])))
+    var storage = [UInt8](repeating: 0xA5, count: expected.count + 64)
+    var copied: [UInt8] = []
+    var buildError = BuildError.none
+    var readError = ReadError.none
+    var required = 0
+    do {
+        var span = storage.mutableSpan
+        var message = MessageBuilder(storage: span.mutableBytes)
+        let arena = Arena(framedBytes: source.span.bytes)
+        arena.withRoot { message.setRoot($0) }
+        let framed = message.framedBytes
+        for i in 0..<framed.byteCount {
+            copied.append(framed.load(fromByteOffset: i, as: UInt8.self))
+        }
+        buildError = message.error
+        readError = arena.error
+        required = message.requiredByteCount
+    }
+    guard buildError == .none, readError == .none, copied == expected, required == expected.count
+    else {
+        let first = zip(copied, expected).enumerated().first { $0.element.0 != $0.element.1 }?
+            .offset
+        fatalError(
+            "the copy differs from capnp: build \(buildError), read \(readError), "
+                + "\(copied.count) of \(expected.count) bytes (required \(required)), "
+                + "first difference at \(String(describing: first))")
+    }
+    print("PASS copy bytes=\(source.count) copied=\(copied.count)")
     exit(0)
 }
 
