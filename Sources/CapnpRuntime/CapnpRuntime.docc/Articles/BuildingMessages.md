@@ -92,7 +92,8 @@ func renumber(_ received: [UInt8], into storage: inout [UInt8]) -> BuildError {
   the wire level with ``StructBuilder/setStruct(_:at:)``, ``StructBuilder/setList(_:at:)``
   and ``StructBuilder/setPointer(_:at:)``.
 - The copy is byte-identical to C++'s `setRoot(reader)`. It keeps the source's sizes, so
-  fields from a newer schema survive.
+  fields from a newer schema survive in what is copied: everywhere when you copy the root,
+  but not in a root you build field by field, as above.
 - If the source's ``Arena`` has an error, gets one during the copy, or the source holds a
   capability, ``MessageBuilder/error`` is ``BuildError/invalidSource``.
 - The copy charges the source arena's traversal budget. After ``BuildError/outOfSpace``,
