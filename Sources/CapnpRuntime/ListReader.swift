@@ -114,6 +114,9 @@ public protocol CapnpListElement: ~Escapable {
 public protocol CapnpStructReader: CapnpListElement, ~Escapable {
     @_lifetime(copy reader)
     init(_ reader: consuming StructReader)
+
+    /// The runtime view this reader wraps, for generated code (copy from reader).
+    var _capnpStructReader: StructReader { @_lifetime(copy self) get }
 }
 
 extension CapnpStructReader where Self: ~Escapable {
@@ -140,6 +143,11 @@ public struct CapnpList<Element: CapnpListElement & ~Escapable>:
     /// The number of elements.
     public var count: Int { reader.count }
 
+    /// The runtime view this list wraps, for generated code (copy from reader).
+    public var _capnpListReader: ListReader {
+        @_lifetime(copy self) get { reader }
+    }
+
     /// Element `index`; an index out of range records `.invalidIndex` (``ListReader``).
     public subscript(index: Int) -> Element {
         @_lifetime(copy self)
@@ -165,6 +173,11 @@ public struct VoidList: ~Escapable, ~Sendable, CapnpListElement {
 
     /// The number of elements.
     public var count: Int { reader.count }
+
+    /// The runtime view this list wraps, for generated code (copy from reader).
+    public var _capnpListReader: ListReader {
+        @_lifetime(copy self) get { reader }
+    }
     /// Element `index`; an index out of range records `.invalidIndex` (``ListReader``).
     public subscript(index: Int) -> Void { reader.void(at: index) }
 
@@ -191,6 +204,11 @@ public struct PrimitiveList<Element: CapnpPrimitive>: ~Escapable, ~Sendable, Cap
 
     /// The number of elements.
     public var count: Int { reader.count }
+
+    /// The runtime view this list wraps, for generated code (copy from reader).
+    public var _capnpListReader: ListReader {
+        @_lifetime(copy self) get { reader }
+    }
     /// Element `index`; an index out of range records `.invalidIndex` (``ListReader``).
     public subscript(index: Int) -> Element { reader.data(at: index, default: zero) }
 
@@ -225,6 +243,11 @@ public struct EnumList<Element: CapnpEnum>: ~Escapable, ~Sendable, CapnpListElem
 
     /// The number of elements.
     public var count: Int { reader.count }
+
+    /// The runtime view this list wraps, for generated code (copy from reader).
+    public var _capnpListReader: ListReader {
+        @_lifetime(copy self) get { reader }
+    }
 
     /// The enumerant at `index`, or `nil` for an ordinal this schema version does not know.
     public subscript(index: Int) -> Element? { Element(rawValue: raw(at: index)) }

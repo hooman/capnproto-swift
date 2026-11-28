@@ -16,6 +16,29 @@ Releases are cut by the `release` workflow, which requires an entry here headed
   caller storage, and `Packed.packedFrameByteCount(_:)` gives its size first. The output is
   byte-identical to `capnp encode --packed`, which `check-readers.py` checks live. Like
   unpacking, it never allocates and never traps.
+- Copy from a reader: builders deep-copy a struct or list from any reader, without
+  allocating. `MessageBuilder.setRoot(_:)` copies a whole root (a generated reader or a
+  `StructReader`), generated builders get `setFoo(_:)` for each struct and list field
+  (taking the field's reader type; a union member clears the union first), and
+  `StructBuilder.setStruct(_:at:)`, `setList(_:at:)` and `setPointer(_:at:)` copy at the
+  wire level. The copy is byte-identical to C++'s `setRoot(reader)`, which `check-readers.py`
+  checks against `capnp convert binary:binary`. It keeps the source's sizes, so fields from a
+  newer schema survive. It charges the source arena's traversal budget, so retry after
+  `.outOfSpace` from a fresh `Arena`. A hostile source cannot make it trap.
+- `BuildError.invalidSource`: a copy's source arena had or got an error, or the source holds
+  a capability.
+
+### Changed
+
+- **Breaking:** `BuildError` has a new case, so an exhaustive `switch` over it needs one more
+  branch.
+- **Breaking:** `CapnpStructReader` requires `_capnpStructReader`, which generated readers
+  provide. A hand-written conformance must add it.
+- **Breaking:** a schema with a field named `setFoo` beside a struct or list field `foo` is
+  now rejected as a duplicate generated builder member, since `foo` gets a `setFoo(_:)` copy
+  setter. It compiled under 0.4.0.
+- Generated readers gain one line, the `_capnpStructReader` accessor; the typed list readers
+  gain `_capnpListReader`.
 
 ### Fixed
 

@@ -30,11 +30,11 @@ or Xcode's Product ▸ Build Documentation.
 | Embedded Swift / allocation-free runtime | ✅ `-no-allocations` compile, allocator-symbol audit and negative control; zero `unsafe` expressions under strict memory safety |
 | macOS and Linux (glibc) hosts | ✅ In CI: 96 runtime tests (97.5% line coverage), C++ oracle conformance for readers and builders, 38 compile-fail fixtures, output-boundary hardening |
 | ARMv7E-M bare metal (Cortex-M4) | 🟡 Links against `ci/firmware/stubs.c` only (`13,610 B` flash on 6.4.2, readers and builders), and a full reader and builder image runs under QEMU with host-identical results. Firmware on a Cortex-M4F or M7 must enable the FPU first. Not yet run on hardware |
-| RISC-V 32-bit bare metal (`rv32imac`, ESP32-C6) | ✅ Runs on an ESP32-C6 DevKitC-1 (`ci/check-esp32c6.py`, locally; CI has no board): every oracle message (aligned, unaligned and packed) and the 32-bit suites, with host-identical results, the heap unchanged, and a negative control that traps. 0.2–0.8 ms per oracle message at 160 MHz. The same image runs under QEMU in CI, and links against `ci/firmware/stubs.c` only (`18,004 B` flash on 6.4.2) |
+| RISC-V 32-bit bare metal (`rv32imac`, ESP32-C6) | ✅ Runs on an ESP32-C6 DevKitC-1 (`ci/check-esp32c6.py`, locally; CI has no board): every oracle message (aligned, unaligned and packed) and the 32-bit suites, with host-identical results, the heap unchanged, and a negative control that traps (the copy suite, new on `main`, has not run on the board yet). 0.2–0.8 ms per oracle message at 160 MHz. The same image runs under QEMU in CI, and links against `ci/firmware/stubs.c` only (`18,004 B` flash on 6.4.2) |
 | WebAssembly / WASI | ✅ Full and Embedded Swift run every oracle message (aligned, unaligned and packed) and the 32-bit edge checks under WasmKit |
 | Static Linux (musl) | 🟡 Verified locally on 6.4.2 (`aarch64` native, `x86_64` under Rosetta); not yet on native `x86_64` hardware |
 | Embedded builds with full debug info (`-g`) | 🟡 Swift 6.4.0–6.4.2 need `-gline-tables-only`; fixed on `main` (see *Embedded debug info*) |
-| Writing messages (builders) | ✅ Since `0.4.0`: generated builders for every field type readers support, rebuilding all 9 C++ oracle messages byte-equivalently (see *Build a message*), and run on an ESP32-C6. On `main`, unreleased: packed output (`Packed.pack`), byte-identical to `capnp encode --packed` |
+| Writing messages (builders) | ✅ Since `0.4.0`: generated builders for every field type readers support, rebuilding all 9 C++ oracle messages byte-equivalently (see *Build a message*), and run on an ESP32-C6. On `main`, unreleased: packed output (`Packed.pack`), byte-identical to `capnp encode --packed`, and copying from a reader, byte-identical to C++'s `setRoot(reader)` |
 | RPC / capabilities | ⬜ Out of scope |
 | Tagged release | ✅ `0.4.0`, see [CHANGELOG.md](CHANGELOG.md) |
 
@@ -273,6 +273,68 @@ Without generated code, `MessageBuilder.initRoot(dataWords:pointerCount:)` and
 `setText(_:at:)`, `setBytes(_:at:)`, `initList(_:at:count:)`, `clearPointer(at:)`) build at
 the wire level.
 
+### Copy from a reader
+
+*Unreleased, on `main`.* A builder can deep-copy a struct or list from any reader, such as a
+message you received, into the message it builds, without allocating. Copy a whole message,
+or build a new one from some of its fields:
+
+```swift
+typealias Schema = Capnp_9eb32e19f86f3a01
+
+/// Forward `received` unchanged; returns the copy's framed size, at the start of `storage`.
+func forward(_ received: [UInt8], into storage: inout InlineArray<64, UInt64>) -> Int? {
+    let arena = Arena(framedBytes: received.span.bytes)
+    var span = storage.mutableSpan
+    var message = MessageBuilder(storage: span.mutableBytes)
+    arena.withRoot { message.setRoot(Schema.ExampleReader($0)) }
+    let readError = arena.error
+    guard readError == .none, message.error == .none else { return nil }
+    return message.requiredByteCount
+}
+
+/// Forward `received` with `u32` incremented, keeping its text and children.
+func bump(_ received: [UInt8], into storage: inout InlineArray<64, UInt64>) -> Int? {
+    let arena = Arena(framedBytes: received.span.bytes)
+    var span = storage.mutableSpan
+    var message = MessageBuilder(storage: span.mutableBytes)
+    arena.withRoot { root in
+        let source = Schema.ExampleReader(root)
+        var example = message.initRoot(Schema.ExampleBuilder.self)
+        example.setU32(source.u32 &+ 1)
+        example.setText(source.text.utf8)
+        example.setChildren(source.children)  // the list and every element
+    }
+    let readError = arena.error
+    // After .outOfSpace, retry with requiredByteCount bytes and a fresh Arena.
+    guard readError == .none, message.error == .none else { return nil }
+    return message.requiredByteCount
+}
+```
+
+- **Calls.** `message.setRoot(reader)` copies a generated reader, or a `StructReader`, as
+  the root. Generated builders get `setFoo(_:)` for each struct and list field, taking the
+  field's reader type; on a union member it clears the union first, as `initFoo()` does.
+  Text and data copy with the existing setters: `setName(source.name.utf8)`. Without
+  generated code, `StructBuilder.setStruct(_:at:)`, `setList(_:at:)` and `setPointer(_:at:)`
+  copy at the wire level. Groups have no copy setter.
+- **What is copied.** The same bytes C++'s `setRoot(reader)` writes, which
+  `check-readers.py` checks against `capnp convert binary:binary`. Objects keep the
+  source's sizes, so fields from a newer schema survive a copy through an older one.
+  Fields this schema doesn't know survive only in what is copied: `forward` keeps them
+  everywhere, while `bump` keeps them in each child but drops the root's. Pointers that
+  cross segments in the source become ordinary ones in the copy's one segment. A null
+  struct field copies as an empty struct. A null list, and an empty `List(Void)`, copy as
+  null; any other empty list copies as an empty list.
+- **Errors.** If the source's `Arena` has an error, gets one during the copy, or the source
+  holds a capability, the copy stops and `message.error` is `.invalidSource`. A hostile
+  source cannot make the copy trap or read outside its buffer.
+- **Retrying.** The copy charges the source arena's traversal budget, as reading does,
+  which bounds what a hostile message can make it write. After `.outOfSpace`, retry from a
+  fresh `Arena` over the same bytes, so the retry has a full budget.
+- **Lifetimes.** A reader over the builder's own `framedBytes` can't be copied into that
+  builder: the compiler rejects it.
+
 ## Supported scope
 
 - Standard framing, unpacked or packed (`Packed.unpackFrame`, and on `main` `Packed.pack`, into caller storage),
@@ -303,7 +365,7 @@ The generator diagnoses, in the files it generates:
 
 An unused interface in an imported file doesn't block generation.
 
-Not provided yet: copying a reader into a builder, multi-segment output, RPC, a streaming
+Not provided yet: multi-segment output, RPC, a streaming
 packed decoder or encoder, a public async API, or a
 `Sendable` arena. Apple targets require OS 27 (macOS, iOS, watchOS, tvOS, visionOS), where
 SE-0525's safe `RawSpan` loads are available; non-Apple targets have no OS gate.

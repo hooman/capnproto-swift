@@ -41,6 +41,7 @@ public enum Capnp_c0c5000000000001 {
         public static var _capnpTypeID: UInt64 { 13890508625694163008 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public enum _CapnpWhich: UInt16 {
             case `none` = 0
             case `count` = 1
@@ -67,6 +68,7 @@ public enum Capnp_c0c5000000000001 {
             public static var _capnpTypeID: UInt64 { 13890508625694163011 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public static var `depth`: UInt8 { UInt8(3) }
         }
     }
@@ -119,6 +121,7 @@ public enum Capnp_c0c5000000000001 {
         public static var _capnpTypeID: UInt64 { 13890508625694163024 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public var `answer`: Int32 {
             _capnpReader.data(at: 0, default: Int32(0))
         }

@@ -11,8 +11,10 @@ results as ci/check-wasm.py:
 - the 9 C++ oracle messages, with the host driver's checksum
 - the populated multi-segment message again at +1 and +3 byte offsets
 - the same 9 messages packed by capnp (ci/fixtures/packed)
-- the 32-bit edge suite (8 checks), the 32-bit packed suite (5 checks) and the 32-bit
-  builder suite (7 checks: layouts, the out-of-space sweep with guard bytes, limits)
+- the 32-bit edge suite (9 checks), the 32-bit packed suite (6 checks), the 32-bit
+  builder suite (9 checks: layouts, the out-of-space sweep with guard bytes, limits), the
+  generated-builder suite (3 checks; ci/fixtures/genbuild32.swift), and the copy suite (2
+  checks: a 64-level copy, whose stack is reported on its own, and the nesting limit)
 
 Each boot must exit 0 and print its PASS line. Two negative controls must fail through the
 fault handler (FAULT, non-zero exit): a message with a corrupted segment table, and a
@@ -150,6 +152,7 @@ for name in args.target or list(TARGETS):
         used = re.search(r'^stack=(\d+)$', output, re.M)
         assert used, f'{name}: no stack report: {output!r}'
         stack = max(stack, int(used.group(1)))
+        return int(used.group(1))
 
     for message in messages:
         mode, sum_ = int(message.name.split('-')[1]), expected[message]
@@ -164,6 +167,8 @@ for name in args.target or list(TARGETS):
     passes(98, r'^PASS mode=98 checks=6$')
     passes(97, r'^PASS mode=97 checks=9$')
     passes(96, r'^PASS mode=96 checks=3$')
+    # Copy from reader: a 64-level copy, the copy recursion's worst case, on its own.
+    copy_stack = passes(95, r'^PASS mode=95 checks=2$')
 
     # Negative controls: each must trap into the fault handler and exit non-zero.
     corrupted = bytearray(populated.read_bytes())
@@ -176,5 +181,6 @@ for name in args.target or list(TARGETS):
             f'{name}: negative control "{label}" did not fail: exit {status}: {output!r}'
     print(f'PASS qemu {name} ({" ".join(target["qemu"][:3])}): {len(messages)} aligned + 2 unaligned '
           f'oracle messages, {len(messages)} packed, 9 32-bit edge checks, 6 packed, 9 builder and 3 generated-builder; '
+          f'2 copy checks (64-level copy stack={copy_stack} B); '
           f'2 negative controls fault; flash={flash} B, max stack={stack} B', flush=True)
 print('QEMU CHECK: PASS', flush=True)

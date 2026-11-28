@@ -61,6 +61,9 @@ struct ReadContext: ~Escapable, ~Sendable {
         state.value.report(error)
     }
 
+    /// Whether any read through this context has failed.
+    var failed: Bool { state.value.failure.load(ordering: .relaxed) != 0 }
+
     func charge(_ words: UInt64) -> Bool {
         state.value.charge(words)
     }

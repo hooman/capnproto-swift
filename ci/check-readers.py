@@ -82,6 +82,20 @@ for library_path in json.loads(host_target)['paths']['runtimeLibraryPaths']:
 run([swiftc, *flags, *link_flags, '-O', '-I', host, generated, fixture / 'verify.swift',
      fixture / 'main.swift', host / 'runtime.o', '-o', host / 'verify'])
 
+def copy_oracle(source, copied):
+    """Copy the root of the message at `source` in C++ and in Swift; they must match exactly.
+
+    `capnp convert binary:binary` copies through MallocMessageBuilder::setRoot(reader)
+    (capnp/compiler/capnp.c++, writeConversion). A fixed segment size larger than any fixture
+    keeps the C++ copy in one segment, as the Swift builder writes it.
+    """
+    copied.write_bytes(run([capnp, 'convert', 'binary:binary', '--segment-size=1000000'],
+                           data=source.read_bytes()))
+    result = run([host / 'verify', '--copy', source, copied]).decode().strip()
+    assert result.startswith('PASS copy '), result
+    return result
+
+
 full = b"""(boolField = false, text = "hi!", data = 0x"00ff", child = (id = 99, name = "x"),
 children = [(id = 11), (id = 22)], bits = [true, false, true], numbers = [0, 11, 4000000000],
 texts = ["a", "b"], blobs = [0x"01", 0x"02"], matrix = [[11], [21, 22]],
@@ -115,6 +129,9 @@ for mode, typename, message in [(0, 'Example', b'()'), (1, 'Example', full),
         result = run([host / 'verify', '--pack', path, packed]).decode().strip()
         assert result.startswith('PASS pack '), result
         print(f'segments={segments}: ' + result, flush=True)
+        # Copy from reader: copying the root is byte-identical to C++'s setRoot(reader).
+        result = copy_oracle(path, work / f'message-{mode}-{segment_size}.copied')
+        print(f'segments={segments}: ' + result, flush=True)
 
 # Packed output's edge rules, against the live encoder: a zero run past 256 words, a literal
 # (all-nonzero) run past 255 words that continues into a list, words with one and with two zero
@@ -136,6 +153,27 @@ for segment_size in [None, 1, 4, 64]:
     assert result.startswith('PASS pack '), result
     segments = struct.unpack_from('<I', unpacked_path.read_bytes())[0] + 1
     print(f'packing edges, segments={segments}: ' + result, flush=True)
+
+# Copy from reader's edge cases (ci/fixtures/copying.capnp), against the C++ copy. With small
+# segments the source has far and double-far pointers, which the copy turns into near ones.
+copying = b"""(id = 7, flag = true, name = "copy", blob = 0x"010203",
+bits = [true, false, true, true, false, true, false, false, true, true, true],
+numbers = [1, 2, 3], wide = [18446744073709551615, 0, 42], none = [], voids = [void, void],
+matrix = [[1], [], [2, 3, 4]], texts = ["a", "", "ccc"],
+children = [(id = 1, name = "one"), (id = 2, child = (id = 3, blob = 0x"ff")), ()],
+child = (id = 4, child = (id = 5, child = (id = 6, texts = ["deep"]))),
+empty = (), empties = [(), (), ()], noChildren = [])"""
+for segment_size in [None, 1, 4, 64]:
+    command = [capnp, 'encode', fixture / 'copying.capnp', 'Node']
+    if segment_size:
+        command += [f'--segment-size={segment_size}']
+    source = work / f'copying-{segment_size}.bin'
+    source.write_bytes(run(command, data=copying))
+    segments = struct.unpack_from('<I', source.read_bytes())[0] + 1
+    if segment_size in (1, 4):
+        assert segments > 1
+    result = copy_oracle(source, work / f'copying-{segment_size}.copied')
+    print(f'copying edges, segments={segments}: ' + result, flush=True)
 
 if not args.skip_compile_fail:
     output = run([
@@ -679,7 +717,9 @@ builders = work / 'builders'
 builders.mkdir()
 run([capnp, 'compile', '-o', f'{plugin}:{builders}', f'--src-prefix={fixture}', fixture / 'builders.capnp'])
 # The golden was recorded from the generator's output after review (not written beforehand);
-# the readers in it are unchanged, and every other golden only gained builder blocks.
+# the readers in it are unchanged, and every other golden only gained builder blocks. Copy
+# from reader then added one accessor line to every reader and the copy setters to builders,
+# and nothing else (a diff of the goldens in that change removes no line).
 assert (builders / 'builders.capnp.swift').read_bytes() == \
     (fixture / 'golden/builders.capnp.swift.expected').read_bytes(), 'golden output changed: builders'
 builder_messages = {
@@ -775,6 +815,11 @@ builder_rejects = {
     'collide-clear-member': ('struct S { child @0 :C; clearChild @1 :UInt8; struct C { x @0 :UInt8; } }',
                              r'duplicate generated builder member'),
     'collide-set-member': ('struct S { foo @0 :UInt8; setFoo @1 :UInt8; }', r'duplicate generated builder member'),
+    # Copy setters (copy from reader) add `setFoo` for struct and list fields.
+    'collide-copy-struct': ('struct S { child @0 :C; setChild @1 :UInt8; struct C { x @0 :UInt8; } }',
+                            r'duplicate generated builder member'),
+    'collide-copy-list': ('struct S { items @0 :List(UInt8); setItems @1 :UInt8; }',
+                          r'duplicate generated builder member'),
 }
 for name, (schema, reject) in builder_rejects.items():
     path = work / f'{name}.capnp'
@@ -824,6 +869,82 @@ for mode in example_modes:
     assert unreachable_words_are_zero(swift_bytes), f'list builder mode {mode}: stale unreachable words'
 print(f'PASS: list, text and data builders (reverse oracle: all 9 C++ oracle messages and '
       f'{len(example_hygiene)} re-set/clear sequences canonical-equal, {compared} comparisons, '
+      f'unreachable words zero)', flush=True)
+
+
+# Copy from reader with generated setters. Answer key before the generator change:
+# copy-main.swift and verify.swift's verify_copy are written against the intended API.
+# - root: the generic setRoot over every oracle message is byte-identical to the C++ copy
+#   that copy_oracle wrote beside it.
+# - fields: copying every Example field equals the source in canonical form. An empty
+#   source copies as an empty child struct and empty text and data, as C++'s setters write
+#   them: a null struct reads as an empty struct, and null text and data as empty blobs.
+# - root-old and old-fields: a New message read as Old keeps New's fields, whole and
+#   through OldBuilder.setValues (Q1: copies keep the source's sizes).
+# - union: setPick after setCount clears the union first; setChild over a child zeroes it.
+copies = work / 'copies'
+copies.mkdir()
+run([swiftc, *flags, *link_flags, '-O', '-parse-as-library', '-I', host, generated,
+     builders / 'builders.capnp.swift', fixture / 'verify.swift', fixture / 'copy-main.swift',
+     host / 'runtime.o', '-o', copies / 'copy'])
+jobs = []
+for mode in [0, 1, 2]:
+    for segment_size in [None, 1, 4]:
+        stem = f'message-{mode}-{segment_size}'
+        jobs.append(f'root:{work / f"{stem}.bin"}:{copies / f"root-{stem}.bin"}')
+        if mode != 2:
+            jobs.append(f'fields:{work / f"{stem}.bin"}:{copies / f"fields-{stem}.bin"}')
+newer = b'(value = 1, values = [(value = 2, extra = 3), (value = 4)], added = 5, text = "t")'
+for segment_size in [None, 1]:
+    command = [capnp, 'encode', fixture / 'readers.capnp', 'New']
+    if segment_size:
+        command += [f'--segment-size={segment_size}']
+    (copies / f'new-{segment_size}.bin').write_bytes(run(command, data=newer))
+    for mode in ['root-old', 'old-fields']:
+        jobs.append(f'{mode}:{copies / f"new-{segment_size}.bin"}:{copies / f"{mode}-{segment_size}.bin"}')
+(copies / 'union-source.bin').write_bytes(run(
+    [capnp, 'encode', fixture / 'builders.capnp', 'Root'],
+    data=b'(child = (id = 3, inner = (id = 4)), pick = (id = 11, inner = ()), extra = (a = 5))'))
+jobs.append(f'union:{copies / "union-source.bin"}:{copies / "union.bin"}')
+print(run([copies / 'copy', *jobs]).decode().strip(), flush=True)
+
+empty_copy = run([capnp, 'encode', fixture / 'readers.capnp', 'Example'],
+                 data=b'(text = "", data = "", child = ())')
+for mode in [0, 1, 2]:
+    for segment_size in [None, 1, 4]:
+        stem = f'message-{mode}-{segment_size}'
+        assert (copies / f'root-{stem}.bin').read_bytes() == (work / f'{stem}.copied').read_bytes(), \
+            f'generic setRoot differs from the C++ copy: {stem}'
+        if mode == 2:
+            continue
+        copied = (copies / f'fields-{stem}.bin').read_bytes()
+        expected = empty_copy if mode == 0 else (work / f'{stem}.bin').read_bytes()
+        assert canonical(copied, 'readers.capnp', 'Example') == canonical(expected, 'readers.capnp', 'Example'), \
+            f'field copy differs in canonical form: {stem}'
+        assert unreachable_words_are_zero(copied), f'field copy: stale unreachable words: {stem}'
+old_fields = run([capnp, 'encode', fixture / 'readers.capnp', 'New'],
+                 data=b'(value = 1, values = [(value = 2, extra = 3), (value = 4)])')
+for segment_size in [None, 1]:
+    source = copies / f'new-{segment_size}.bin'
+    whole = (copies / f'root-old-{segment_size}.bin').read_bytes()
+    assert whole == run([capnp, 'convert', 'binary:binary', '--segment-size=1000000'], data=source.read_bytes()), \
+        f'root-old differs from the C++ copy: {segment_size}'
+    assert run([capnp, 'decode', fixture / 'readers.capnp', 'New'], data=whole) == \
+        run([capnp, 'decode', fixture / 'readers.capnp', 'New'], data=source.read_bytes()), \
+        f'root-old lost fields: {segment_size}'
+    fields = (copies / f'old-fields-{segment_size}.bin').read_bytes()
+    assert canonical(fields, 'readers.capnp', 'New') == canonical(old_fields, 'readers.capnp', 'New'), \
+        f'old-fields lost the list\'s fields: {segment_size}'
+    assert unreachable_words_are_zero(fields), f'old-fields: stale unreachable words: {segment_size}'
+union = (copies / 'union.bin').read_bytes()
+union_expected = run([capnp, 'encode', fixture / 'builders.capnp', 'Root'],
+                     data=b'(child = (id = 3, inner = (id = 4)), pick = (id = 11, inner = ()))')
+assert canonical(union) == canonical(union_expected), 'union copy differs in canonical form'
+assert unreachable_words_are_zero(union), 'union copy: stale unreachable words'
+assert run([capnp, 'decode', fixture / 'builders.capnp', 'Root'], data=union) == \
+    run([capnp, 'decode', fixture / 'builders.capnp', 'Root'], data=union_expected), 'union copy: decode differs'
+print(f'PASS: generated copy setters ({len(jobs)} copies: generic setRoot byte-identical to C++, '
+      f'field copies canonical-equal, New fields kept through Old, union cleared, '
       f'unreachable words zero)', flush=True)
 
 if not args.host_only:

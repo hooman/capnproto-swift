@@ -69,3 +69,69 @@ func verify(_ arena: borrowing Arena, _ mode: Int32) -> UInt64 {
     precondition(arena.error == .none)
     return sum
 }
+
+/// Copy from reader with generated setters: copy the root of the framed message at `pointer`
+/// into `output`, either whole through the generic `setRoot(_:)` (`fields == 0`) or field by
+/// field (`fields == 1`). Returns the framed size, which starts at `output`, or -1 if the
+/// copy failed. check-readers requires the whole copy to match C++ byte for byte, and the
+/// field copy to equal the source in canonical form; the Embedded unit compiles every
+/// generated copy setter for struct and list fields without allocating.
+@c(verify_copy)
+public func verifyCopy(
+    _ pointer: UnsafeRawPointer, _ count: Int, _ output: UnsafeMutableRawPointer, _ capacity: Int,
+    _ fields: Int32
+) -> Int {
+    let raw = unsafe UnsafeRawBufferPointer(start: pointer, count: count)
+    let arena = Arena(framedBytes: unsafe RawSpan(_unsafeBytes: raw))
+    let storage = unsafe MutableRawSpan(_unsafeStart: output, byteCount: capacity)
+    var message = MessageBuilder(storage: storage)
+    arena.withRoot { root in
+        let source = Capnp_9eb32e19f86f3a01.ExampleReader(root.borrowed())
+        if fields == 0 {
+            message.setRoot(source)
+        } else {
+            var example = message.initRoot(Capnp_9eb32e19f86f3a01.ExampleBuilder.self)
+            copyExampleFields(source, into: &example)
+        }
+    }
+    guard message.error == .none, arena.error == .none else { return -1 }
+    return message.requiredByteCount
+}
+
+/// Every field of `source`, through the generated setters: scalars by value, text and data
+/// through their spans, and struct and list fields through the copy setters.
+func copyExampleFields(
+    _ source: Capnp_9eb32e19f86f3a01.ExampleReader,
+    into example: inout Capnp_9eb32e19f86f3a01.ExampleBuilder
+) {
+    example.setBoolField(source.boolField)
+    example.setI8(source.i8)
+    example.setI16(source.i16)
+    example.setI32(source.i32)
+    example.setI64(source.i64)
+    example.setU8(source.u8)
+    example.setU16(source.u16)
+    example.setU32(source.u32)
+    example.setU64(source.u64)
+    example.setF32(source.f32)
+    example.setF64(source.f64)
+    example.setText(source.text.utf8)
+    example.setData(source.data.bytes)
+    example.setChild(source.child)
+    example.setChildren(source.children)
+    example.setBits(source.bits)
+    example.setNumbers(source.numbers)
+    example.setTexts(source.texts)
+    example.setBlobs(source.blobs)
+    example.setMatrix(source.matrix)
+    example.setVoids(source.voids)
+    switch source._capnpWhich {
+    case .idle: example.setIdle()
+    case .value: example.setValue(source.value)
+    case .detail:
+        var detail = example.initDetail()
+        detail.setLabel(source.detail.label.utf8)
+        detail.setAmount(source.detail.amount)
+    case nil: break
+    }
+}

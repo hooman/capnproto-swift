@@ -1,8 +1,8 @@
 // The bare-metal input driver shared by the QEMU images (ci/qemu/main.swift) and the ESP32-C6
 // firmware (ci/esp32c6): the same inputs and output lines as the WASI driver
-// (ci/fixtures/wasi/main.swift). An input is byte 0 the mode (0/1/2 = oracle, 96 = generated
-// builders, 97 = 32-bit builder suite, 98 = 32-bit packed suite, 99 = 32-bit edge suite), byte 1
-// a 0...7 byte unalignment shift, a nonzero byte 2 marking the message as packed, bytes 4...7
+// (ci/fixtures/wasi/main.swift). An input is byte 0 the mode (0/1/2 = oracle, 95 = 32-bit copy
+// suite, 96 = generated builders, 97 = 32-bit builder suite, 98 = 32-bit packed suite, 99 =
+// 32-bit edge suite), byte 1 a 0...7 byte unalignment shift, a nonzero byte 2 marking the message as packed, bytes 4...7
 // its little-endian byte count, and the message from offset 8 + shift. Each driver supplies
 // `putchar` and the inputs. A failed precondition traps, which each platform reports as a fault.
 
@@ -75,6 +75,10 @@ func runInput(_ base: UnsafeRawPointer) {
     } else if mode == 98 {
         let checks = verify32BitPacked()
         put("PASS mode=98 checks=")
+        put(checks)
+    } else if mode == 95 {
+        let checks = verify32BitCopy()
+        put("PASS mode=95 checks=")
         put(checks)
     } else if mode == 96 {
         let checks = verify32BitGeneratedBuilders()

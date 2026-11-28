@@ -161,7 +161,9 @@ for name, flags in variants.items():
         assert re.search(r'PASS mode=97 checks=9\b', build_out), f'{name}/{runner}/mode=97: {build_out!r}'
         gen_out = run([*command, wasm], data=bytes([96, 0]) + bytes(6))
         assert re.search(r'PASS mode=96 checks=3\b', gen_out), f'{name}/{runner}/mode=96: {gen_out!r}'
+        copy_out = run([*command, wasm], data=bytes([95, 0]) + bytes(6))
+        assert re.search(r'PASS mode=95 checks=2\b', copy_out), f'{name}/{runner}/mode=95: {copy_out!r}'
         print(f'PASS wasm {name} under {runner}: {len(messages)} aligned + 2 unaligned oracle messages, '
-              f'{len(messages)} packed, 9 32-bit edge checks, {packed_checks} packed, 9 builder and 3 generated-builder ({wasm.stat().st_size} bytes)',
+              f'{len(messages)} packed, 9 32-bit edge checks, {packed_checks} packed, 9 builder, 3 generated-builder and 2 copy ({wasm.stat().st_size} bytes)',
               flush=True)
 print('WASM CHECK: PASS', flush=True)

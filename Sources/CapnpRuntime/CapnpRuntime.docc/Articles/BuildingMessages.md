@@ -65,6 +65,40 @@ A field `foo` gets:
 They are methods because a public get/set property on these views emits an allocating
 `modify` coroutine on Swift 6.4.2.
 
+## Copying from a reader
+
+A builder can deep-copy a struct or list from any reader into the message it builds. This
+copies a received `Person`, keeping its hobbies and changing its id:
+
+```swift
+func renumber(_ received: [UInt8], into storage: inout [UInt8]) -> BuildError {
+    let arena = Arena(framedBytes: received.span.bytes)
+    var span = storage.mutableSpan
+    var message = MessageBuilder(storage: span.mutableBytes)
+    arena.withRoot { root in
+        let source = Capnp_9c3f8a1b2c4d5e6f.PersonReader(root)
+        var person = message.initRoot(Capnp_9c3f8a1b2c4d5e6f.PersonBuilder.self)
+        person.setId(source.id + 1)
+        person.setName(source.name.utf8)
+        person.setHobbies(source.hobbies)  // the list and every element
+    }
+    return message.error
+}
+```
+
+- ``MessageBuilder/setRoot(_:)-(StructReader)`` and its generic overload copy a whole root.
+  Generated builders get `setFoo(_:)` for each struct and list field, taking the field's
+  reader type; on a union member it clears the union first. ``StructBuilder`` copies at
+  the wire level with ``StructBuilder/setStruct(_:at:)``, ``StructBuilder/setList(_:at:)``
+  and ``StructBuilder/setPointer(_:at:)``.
+- The copy is byte-identical to C++'s `setRoot(reader)`. It keeps the source's sizes, so
+  fields from a newer schema survive in what is copied: everywhere when you copy the root,
+  but not in a root you build field by field, as above.
+- If the source's ``Arena`` has an error, gets one during the copy, or the source holds a
+  capability, ``MessageBuilder/error`` is ``BuildError/invalidSource``.
+- The copy charges the source arena's traversal budget. After ``BuildError/outOfSpace``,
+  retry from a fresh ``Arena``.
+
 ## Views are exclusive
 
 ``MessageBuilder`` and every builder are `~Copyable` and `~Escapable`. A child view borrows its
@@ -81,3 +115,4 @@ after another, each in its own scope, as above.
 - ``BuildError/nestingLimit``: deeper than the default reader's 64 levels, so the default
   reader could not read the message.
 - ``BuildError/invalidLayout``: an index or count outside what the struct or list allows.
+- ``BuildError/invalidSource``: a copy's source failed to read, or holds a capability.

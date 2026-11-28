@@ -16,6 +16,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
         public static var _capnpTypeID: UInt64 { 9771821281941329185 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public var `init`: UInt8 {
             _capnpReader.data(at: 0, default: UInt8(0))
         }
@@ -67,6 +68,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
         public static var _capnpTypeID: UInt64 { 11491864717660023406 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public var `x`: UInt8 {
             _capnpReader.data(at: 0, default: UInt8(0))
         }
@@ -91,6 +93,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
         public static var _capnpTypeID: UInt64 { 13671362193449074168 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public var `y`: UInt8 {
             _capnpReader.data(at: 0, default: UInt8(0))
         }
@@ -115,6 +118,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
         public static var _capnpTypeID: UInt64 { 16961146600514282104 }
         @_lifetime(copy reader)
         public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+        public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
         public enum _CapnpWhich: UInt16 {
             case `none` = 0
             case `count` = 1
@@ -191,6 +195,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             public static var _capnpTypeID: UInt64 { 11052288630603967172 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public enum _CapnpWhich: UInt16 {
                 case `a` = 0
                 case `b` = 1
@@ -212,6 +217,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             public static var _capnpTypeID: UInt64 { 11689523812510632293 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public var `age`: UInt16 {
                 _capnpReader.data(at: 19, default: UInt16(18))
             }
@@ -225,6 +231,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             public static var _capnpTypeID: UInt64 { 12376023100732803615 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public var `left`: Int16 {
                 _capnpReader.data(at: 26, default: Int16(0))
             }
@@ -238,6 +245,7 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             public static var _capnpTypeID: UInt64 { 15752052618515959479 }
             @_lifetime(copy reader)
             public init(_ reader: consuming CapnpRuntime.StructReader) { _capnpReader = reader }
+            public var _capnpStructReader: CapnpRuntime.StructReader { @_lifetime(copy self) get { _capnpReader } }
             public var `id`: UInt64 {
                 _capnpReader.data(at: 0, default: UInt64(9))
             }
@@ -349,6 +357,10 @@ public enum Capnp_b0b1d0e2c3a4f501 {
         public mutating func `clearChild`() {
             _capnpBuilder.clearPointer(at: 0)
         }
+        /// Copy `value`, and everything below it, into this field, keeping its sizes.
+        public mutating func `setChild`(_ value: Capnp_b0b1d0e2c3a4f501.`RootReader`.`ChildReader`) {
+            _capnpBuilder.setStruct(value._capnpStructReader, at: 0)
+        }
         @_lifetime(&self)
         public mutating func `info`() -> Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`infoBuilder` {
             return Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`infoBuilder`(_capnpBuilder.reborrow())
@@ -373,6 +385,12 @@ public enum Capnp_b0b1d0e2c3a4f501 {
         }
         public mutating func `clearPick`() {
             _capnpBuilder.clearPointer(at: 1)
+        }
+        /// Copy `value`, and everything below it, into this field, keeping its sizes.
+        public mutating func `setPick`(_ value: Capnp_b0b1d0e2c3a4f501.`RootReader`.`ChildReader`) {
+            _capnpClearUnion()
+            _capnpBuilder.setData(UInt16(2), at: 24, default: UInt16(0))
+            _capnpBuilder.setStruct(value._capnpStructReader, at: 1)
         }
         @_lifetime(&self)
         public mutating func `initPair`() -> Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`pairBuilder` {
@@ -482,6 +500,10 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             }
             public mutating func `clearInner`() {
                 _capnpBuilder.clearPointer(at: 0)
+            }
+            /// Copy `value`, and everything below it, into this field, keeping its sizes.
+            public mutating func `setInner`(_ value: Capnp_b0b1d0e2c3a4f501.`RootReader`.`ChildReader`) {
+                _capnpBuilder.setStruct(value._capnpStructReader, at: 0)
             }
         }
     }
