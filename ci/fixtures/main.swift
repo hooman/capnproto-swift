@@ -37,27 +37,24 @@ if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--pack" {
     exit(0)
 }
 
+/// Copy the root of the framed `source` into a builder of `capacity` bytes. A function, not
+/// top-level code, so the builder's storage is a local the closure can borrow.
+func copyRoot(_ source: [UInt8], capacity: Int) -> ([UInt8], BuildError, ReadError, Int) {
+    var storage = [UInt8](repeating: 0xA5, count: capacity)
+    var span = storage.mutableSpan
+    var message = MessageBuilder(storage: span.mutableBytes)
+    let arena = Arena(framedBytes: source.span.bytes)
+    arena.withRoot { message.setRoot($0) }
+    var copied: [UInt8] = []
+    let framed = message.framedBytes
+    for i in 0..<framed.byteCount { copied.append(framed.load(fromByteOffset: i, as: UInt8.self)) }
+    return (copied, message.error, arena.error, message.requiredByteCount)
+}
+
 if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--copy" {
     let source = try [UInt8](Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])))
     let expected = try [UInt8](Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[3])))
-    var storage = [UInt8](repeating: 0xA5, count: expected.count + 64)
-    var copied: [UInt8] = []
-    var buildError = BuildError.none
-    var readError = ReadError.none
-    var required = 0
-    do {
-        var span = storage.mutableSpan
-        var message = MessageBuilder(storage: span.mutableBytes)
-        let arena = Arena(framedBytes: source.span.bytes)
-        arena.withRoot { message.setRoot($0) }
-        let framed = message.framedBytes
-        for i in 0..<framed.byteCount {
-            copied.append(framed.load(fromByteOffset: i, as: UInt8.self))
-        }
-        buildError = message.error
-        readError = arena.error
-        required = message.requiredByteCount
-    }
+    let (copied, buildError, readError, required) = copyRoot(source, capacity: expected.count + 64)
     guard buildError == .none, readError == .none, copied == expected, required == expected.count
     else {
         let first = zip(copied, expected).enumerated().first { $0.element.0 != $0.element.1 }?

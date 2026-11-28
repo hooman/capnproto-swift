@@ -41,6 +41,11 @@ public enum BuildError: UInt8 {
     /// ``MessageBuilder/requiredByteCount`` still counts the bytes needed, saturating at
     /// `Int.max`.
     case messageTooLarge
+    /// A copy's source could not be read whole: its reader's `Arena` recorded an error,
+    /// before or during the copy (see `Arena.error` for which), or it holds a capability,
+    /// which this runtime cannot write. The copy stops. It replaces an earlier
+    /// ``outOfSpace``, since no retry can succeed.
+    case invalidSource
 }
 
 /// Deepest level a builder creates (see `BuildError.nestingLimit` for how levels count);
@@ -79,6 +84,11 @@ struct BuildState: ~Copyable {
     /// `requiredByteCount`) cannot work; any other first error stays first.
     mutating func failTooLarge() {
         if error == .none || error == .outOfSpace { error = .messageTooLarge }
+    }
+
+    /// A copy's source failed. This replaces `.outOfSpace`, as `failTooLarge()` does.
+    mutating func failInvalidSource() {
+        if error == .none || error == .outOfSpace { error = .invalidSource }
     }
 
     /// Count `bytes`, and reserve them unless a failure already happened or they don't

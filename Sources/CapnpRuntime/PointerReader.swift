@@ -126,6 +126,13 @@ public struct PointerReader: ~Escapable, ~Sendable {
             return empty
         }
         guard let resolved = resolve() else { return empty }
+        return structure(resolved)
+    }
+
+    /// Open the struct `resolved` points to, as ``structure()`` does after resolving.
+    @_lifetime(copy self)
+    func structure(_ resolved: ResolvedPointer) -> StructReader {
+        let empty = StructReader(context: context)
         let p = resolved.pointer
         guard p.kind == .structure else {
             context.report(.typeMismatch)
@@ -155,8 +162,14 @@ public struct PointerReader: ~Escapable, ~Sendable {
     /// with its wire stride kept.
     @_lifetime(copy self)
     public func list(of expected: ElementSize) -> ListReader {
+        guard let resolved = resolve() else { return ListReader(context: context) }
+        return list(resolved, of: expected)
+    }
+
+    /// Open the list `resolved` points to, as ``list(of:)`` does after resolving.
+    @_lifetime(copy self)
+    func list(_ resolved: ResolvedPointer, of expected: ElementSize) -> ListReader {
         let empty = ListReader(context: context)
-        guard let resolved = resolve() else { return empty }
         let p = resolved.pointer
         guard p.kind == .list else {
             context.report(.typeMismatch)
