@@ -100,7 +100,7 @@ populated = [m for m in messages if m.name.startswith('message-1-')][0]
 for shift in (1, 3):
     add(1, f'PASS mode=1 shift={shift} checksum={expected_sum[populated]}', shift=shift,
         message=populated.read_bytes())
-for mode, checks in ((99, 9), (98, 6), (97, 9), (96, 3)):
+for mode, checks in ((99, 9), (98, 6), (97, 9), (96, 3), (95, 2)):
     add(mode, f'PASS mode={mode} checks={checks}')
 defaults = [m for m in messages if m.name.startswith('message-0-')][0]
 negative = bytes([1, 0, 0, 0]) + len(defaults.read_bytes()).to_bytes(4, 'little') + defaults.read_bytes()

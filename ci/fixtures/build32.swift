@@ -307,3 +307,69 @@ func verify32BitBuilders() -> Int {
     }
     return checks
 }
+
+/// The 32-bit copy suite (copy from reader), its own mode so the QEMU stack figure for it is
+/// the copy recursion's alone. A 64-level chain, the deepest the builder writes and the
+/// default reader opens, is copied whole: a chain's pre-order copy is its own layout, so the
+/// copy must equal the source word for word, over storage that starts non-zero. One level
+/// deeper, copied into a field below a root, it is .nestingLimit, not a trap. Returns the
+/// check count; a failed precondition traps.
+func verify32BitCopy() -> Int {
+    var checks = 0
+    // The chain is written word by word, not built, so the stack figure is the copy's: the
+    // header, the root pointer, then 64 structs {1 data word, 1 pointer}, each pointing at
+    // the next (offset 0), the last one's pointer null.
+    var source = InlineArray<136, UInt64>(repeating: 0)
+    let size = 1040
+    source[0] = headerWord(129)
+    source[1] = structWord(data: 1, pointers: 1)
+    var level = 0
+    while level < 64 {
+        source[2 + 2 * level] = UInt64(_truncatingBits: UInt(level + 1))
+        if level < 63 { source[3 + 2 * level] = structWord(data: 1, pointers: 1) }
+        level += 1
+    }
+
+    // 1. 64 levels copy whole, word for word.
+    do {
+        var copy = InlineArray<136, UInt64>(repeating: 0xAAAA_AAAA_AAAA_AAAA)
+        var error = BuildError.invalidLayout
+        var readError = ReadError.none
+        var required = 0
+        do {
+            let arena = Arena(framedBytes: source.span.bytes.extracting(0..<size))
+            var span = copy.mutableSpan
+            var message = MessageBuilder(storage: span.mutableBytes)
+            arena.withRoot { message.setRoot($0) }
+            error = message.error
+            required = message.requiredByteCount
+            readError = arena.error
+        }
+        precondition(error == .none && readError == .none && required == size, "64-level copy")
+        var word = 0
+        while word < size / 8 {
+            precondition(copy[word] == source[word], "64-level copy differs")
+            word += 1
+        }
+        checks += 1
+    }
+
+    // 2. The same chain one level below a root is 65 levels: .nestingLimit.
+    do {
+        var copy = InlineArray<136, UInt64>(repeating: 0)
+        var error = BuildError.none
+        do {
+            let arena = Arena(framedBytes: source.span.bytes.extracting(0..<size))
+            var span = copy.mutableSpan
+            var message = MessageBuilder(storage: span.mutableBytes)
+            arena.withRoot { chain in
+                var root = message.initRoot(dataWords: 0, pointerCount: 1)
+                root.setStruct(chain, at: 0)
+            }
+            error = message.error
+        }
+        precondition(error == .nestingLimit, "65-level copy")
+        checks += 1
+    }
+    return checks
+}
