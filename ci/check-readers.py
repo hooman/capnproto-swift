@@ -813,6 +813,11 @@ builder_rejects = {
     'collide-clear-member': ('struct S { child @0 :C; clearChild @1 :UInt8; struct C { x @0 :UInt8; } }',
                              r'duplicate generated builder member'),
     'collide-set-member': ('struct S { foo @0 :UInt8; setFoo @1 :UInt8; }', r'duplicate generated builder member'),
+    # Copy setters (copy from reader) add `setFoo` for struct and list fields.
+    'collide-copy-struct': ('struct S { child @0 :C; setChild @1 :UInt8; struct C { x @0 :UInt8; } }',
+                            r'duplicate generated builder member'),
+    'collide-copy-list': ('struct S { items @0 :List(UInt8); setItems @1 :UInt8; }',
+                          r'duplicate generated builder member'),
 }
 for name, (schema, reject) in builder_rejects.items():
     path = work / f'{name}.capnp'
@@ -862,6 +867,82 @@ for mode in example_modes:
     assert unreachable_words_are_zero(swift_bytes), f'list builder mode {mode}: stale unreachable words'
 print(f'PASS: list, text and data builders (reverse oracle: all 9 C++ oracle messages and '
       f'{len(example_hygiene)} re-set/clear sequences canonical-equal, {compared} comparisons, '
+      f'unreachable words zero)', flush=True)
+
+
+# Copy from reader with generated setters. Answer key before the generator change:
+# copy-main.swift and verify.swift's verify_copy are written against the intended API.
+# - root: the generic setRoot over every oracle message is byte-identical to the C++ copy
+#   that copy_oracle wrote beside it.
+# - fields: copying every Example field equals the source in canonical form. An empty
+#   source copies as an empty child struct and empty text and data, as C++'s setters write
+#   them: a null struct reads as an empty struct, and null text and data as empty blobs.
+# - root-old and old-fields: a New message read as Old keeps New's fields, whole and
+#   through OldBuilder.setValues (Q1: copies keep the source's sizes).
+# - union: setPick after setCount clears the union first; setChild over a child zeroes it.
+copies = work / 'copies'
+copies.mkdir()
+run([swiftc, *flags, *link_flags, '-O', '-parse-as-library', '-I', host, generated,
+     builders / 'builders.capnp.swift', fixture / 'verify.swift', fixture / 'copy-main.swift',
+     host / 'runtime.o', '-o', copies / 'copy'])
+jobs = []
+for mode in [0, 1, 2]:
+    for segment_size in [None, 1, 4]:
+        stem = f'message-{mode}-{segment_size}'
+        jobs.append(f'root:{work / f"{stem}.bin"}:{copies / f"root-{stem}.bin"}')
+        if mode != 2:
+            jobs.append(f'fields:{work / f"{stem}.bin"}:{copies / f"fields-{stem}.bin"}')
+newer = b'(value = 1, values = [(value = 2, extra = 3), (value = 4)], added = 5, text = "t")'
+for segment_size in [None, 1]:
+    command = [capnp, 'encode', fixture / 'readers.capnp', 'New']
+    if segment_size:
+        command += [f'--segment-size={segment_size}']
+    (copies / f'new-{segment_size}.bin').write_bytes(run(command, data=newer))
+    for mode in ['root-old', 'old-fields']:
+        jobs.append(f'{mode}:{copies / f"new-{segment_size}.bin"}:{copies / f"{mode}-{segment_size}.bin"}')
+(copies / 'union-source.bin').write_bytes(run(
+    [capnp, 'encode', fixture / 'builders.capnp', 'Root'],
+    data=b'(child = (id = 3, inner = (id = 4)), pick = (id = 11, inner = ()), extra = (a = 5))'))
+jobs.append(f'union:{copies / "union-source.bin"}:{copies / "union.bin"}')
+print(run([copies / 'copy', *jobs]).decode().strip(), flush=True)
+
+empty_copy = run([capnp, 'encode', fixture / 'readers.capnp', 'Example'],
+                 data=b'(text = "", data = 0x"", child = ())')
+for mode in [0, 1, 2]:
+    for segment_size in [None, 1, 4]:
+        stem = f'message-{mode}-{segment_size}'
+        assert (copies / f'root-{stem}.bin').read_bytes() == (work / f'{stem}.copied').read_bytes(), \
+            f'generic setRoot differs from the C++ copy: {stem}'
+        if mode == 2:
+            continue
+        copied = (copies / f'fields-{stem}.bin').read_bytes()
+        expected = empty_copy if mode == 0 else (work / f'{stem}.bin').read_bytes()
+        assert canonical(copied, 'readers.capnp', 'Example') == canonical(expected, 'readers.capnp', 'Example'), \
+            f'field copy differs in canonical form: {stem}'
+        assert unreachable_words_are_zero(copied), f'field copy: stale unreachable words: {stem}'
+old_fields = run([capnp, 'encode', fixture / 'readers.capnp', 'New'],
+                 data=b'(value = 1, values = [(value = 2, extra = 3), (value = 4)])')
+for segment_size in [None, 1]:
+    source = copies / f'new-{segment_size}.bin'
+    whole = (copies / f'root-old-{segment_size}.bin').read_bytes()
+    assert whole == run([capnp, 'convert', 'binary:binary', '--segment-size=1000000'], data=source.read_bytes()), \
+        f'root-old differs from the C++ copy: {segment_size}'
+    assert run([capnp, 'decode', fixture / 'readers.capnp', 'New'], data=whole) == \
+        run([capnp, 'decode', fixture / 'readers.capnp', 'New'], data=source.read_bytes()), \
+        f'root-old lost fields: {segment_size}'
+    fields = (copies / f'old-fields-{segment_size}.bin').read_bytes()
+    assert canonical(fields, 'readers.capnp', 'New') == canonical(old_fields, 'readers.capnp', 'New'), \
+        f'old-fields lost the list\'s fields: {segment_size}'
+    assert unreachable_words_are_zero(fields), f'old-fields: stale unreachable words: {segment_size}'
+union = (copies / 'union.bin').read_bytes()
+union_expected = run([capnp, 'encode', fixture / 'builders.capnp', 'Root'],
+                     data=b'(child = (id = 3, inner = (id = 4)), pick = (id = 11, inner = ()))')
+assert canonical(union) == canonical(union_expected), 'union copy differs in canonical form'
+assert unreachable_words_are_zero(union), 'union copy: stale unreachable words'
+assert run([capnp, 'decode', fixture / 'builders.capnp', 'Root'], data=union) == \
+    run([capnp, 'decode', fixture / 'builders.capnp', 'Root'], data=union_expected), 'union copy: decode differs'
+print(f'PASS: generated copy setters ({len(jobs)} copies: generic setRoot byte-identical to C++, '
+      f'field copies canonical-equal, New fields kept through Old, union cleared, '
       f'unreachable words zero)', flush=True)
 
 if not args.host_only:
