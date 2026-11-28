@@ -41,7 +41,7 @@ extension MessageBuilder {
 
 extension StructBuilder {
     /// Copy `value`, and everything below it, into pointer `index`, zeroing any object already
-    /// there. See ``MessageBuilder/setRoot(_:)`` for what is kept, and for errors.
+    /// there. See ``MessageBuilder/setRoot(_:)-(StructReader)`` for what is kept, and for errors.
     public mutating func setStruct(_ value: borrowing StructReader, at index: Int) {
         let slot = pointerSlot(index)
         guard Copier.sound(value.context, &state.value) else { return }
@@ -53,7 +53,7 @@ extension StructBuilder {
     /// Copy the list `value`, and everything below it, into pointer `index`, zeroing any
     /// object already there. The list keeps its wire encoding, whatever element type it was
     /// read as. An empty `List(Void)`, which is also what a null list reads as, is written as
-    /// null. See ``MessageBuilder/setRoot(_:)`` for errors.
+    /// null. See ``MessageBuilder/setRoot(_:)-(StructReader)`` for errors.
     public mutating func setList(_ value: borrowing ListReader, at index: Int) {
         let slot = pointerSlot(index)
         guard Copier.sound(value.context, &state.value) else { return }
@@ -70,7 +70,7 @@ extension StructBuilder {
     }
 
     /// Copy whatever `value` points to (a struct, a list, or null) into pointer `index`,
-    /// zeroing any object already there. See ``MessageBuilder/setRoot(_:)`` for errors.
+    /// zeroing any object already there. See ``MessageBuilder/setRoot(_:)-(StructReader)`` for errors.
     public mutating func setPointer(_ value: borrowing PointerReader, at index: Int) {
         let slot = pointerSlot(index)
         guard Copier.sound(value.context, &state.value) else { return }
