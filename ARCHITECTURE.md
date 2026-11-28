@@ -127,6 +127,34 @@ elements' pointer sections are zeroed first, then the body. Scalars are stored b
 XOR the default; integer and float stores use the SE-0525 byte-order `storeBytes`, and words
 are written as two `UInt32` halves to avoid 64-bit shifts on 32-bit targets.
 
+Copying from a reader (`CopyFromReader.swift`) deep-copies a struct, a list or any pointer
+from any reader into a builder: `MessageBuilder.setRoot(_:)`, and `StructBuilder`'s
+`setStruct(_:at:)`, `setList(_:at:)` and `setPointer(_:at:)`. It writes the bytes C++'s
+`setRoot(reader)` writes (the non-canonical `setStructPointer`, `setListPointer` and
+`copyPointer` in `layout.c++`), which `check-readers.py` compares with `capnp convert
+binary:binary` for sources of up to 25 segments. Objects keep the source's sizes and
+encodings, so fields from a newer schema survive. Data lists copy count × stride bits, so
+padding and a last byte's spare bits are dropped, and a struct list's word count becomes
+count × element size. Allocation is pre-order, the object and then each pointer in index
+order, so far and double-far sources become near pointers. `setList` has one rule of its
+own: an empty `List(Void)`, which is also what a null list reads as, is written as null.
+
+The walker goes through the readers' own resolution, `PointerReader.resolve` and then
+`structure(_:)` or `list(_:of:)` on the resolved pointer, so nothing is resolved or charged
+twice, and it copies only the extents they validated. A hostile source, or one a peer
+rewrites during the copy, cannot make it trap or read outside the buffer. It charges the
+source arena's traversal budget as reading does, which bounds amplification: a target
+shared by many pointers is copied once per pointer, up to the budget. A source arena that
+has failed, fails during the copy, or holds a capability records `.invalidSource`, and the
+walk stops; the arena's error is sticky, so a copy cannot tell whether its own subtree was
+the one that failed. After `.outOfSpace` the walk goes on without writing, so
+`requiredByteCount` stays exact; a retry re-reads the source and charges again, so it
+should read from a fresh `Arena`. Recursion is bounded by the builder's nesting limit, at
+two frames per level: a 64-level copy peaks at 16,340 B of stack on Cortex-M4 and 17,512 B
+on RV32 under QEMU. Generated readers expose their runtime view as `_capnpStructReader`, a
+`CapnpStructReader` requirement, and the typed list readers as `_capnpListReader`, for the
+generic `setRoot(_:)` and the generated copy setters.
+
 ## Generator
 
 The host executable buffers at most 64 MiB from stdin and decodes exactly one
@@ -163,8 +191,8 @@ are atomic per file and newly created files are rolled back on a mid-run write f
 Path validation assumes the output directory is not concurrently mutated; it is not a
 race-resistant filesystem sandbox.
 
-Each struct's builder is one block after its reader, so reader output is unchanged; nested
-structs' and groups' builders nest inside it. Builders wrap a `StructBuilder` and conform to
+Each struct's builder is one block after its reader; nested structs' and groups' builders
+nest inside it. Builders wrap a `StructBuilder` and conform to
 the generated-code-only `CapnpStructBuilder`, whose static sizes let
 `MessageBuilder.initRoot(_:)` and `init…` methods allocate the right layout. A group builder
 is a `reborrow()` of its parent's view. Accessors are methods named after the field (`foo()`,
@@ -173,11 +201,15 @@ type name that collides with a sibling, is diagnosed. Setting a union member fir
 every member's storage (data bits, pointer subtrees, a group's fields and own discriminant),
 then writes the discriminant; this is stricter than C++, which leaves inactive members'
 bits. Text setters take a `UTF8Span` and data setters a `Span<UInt8>`; list fields return a
-typed list builder from `initFoo(count:)`. `ci/check-readers.py` holds
+typed list builder from `initFoo(count:)`. Struct and list fields also get a copy setter,
+`setFoo(_:)` taking the field's reader type, which copies through `setStruct` or `setList`
+after the union prelude; groups get none. `ci/check-readers.py` holds
 builders to the C++ encoder in reverse: each Swift-built message must equal `capnp encode` of
 the same content in canonical form, decode to the same text, and leave every word that no
 pointer reaches zero, which canonical form alone cannot see. With text, data and lists, the
 same check rebuilds all 9 C++ oracle messages of the reader fixture from generated builders.
+Copies are held to the same oracles: the generic `setRoot(_:)` must equal the C++ copy byte
+for byte, and a field-by-field copy must equal its source in canonical form.
 
 File IDs namespace generated readers, which emit `public import CapnpRuntime` so
 consumers enabling `InternalImportsByDefault` can expose generated types directly. Unions

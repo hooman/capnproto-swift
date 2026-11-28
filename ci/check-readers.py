@@ -717,7 +717,9 @@ builders = work / 'builders'
 builders.mkdir()
 run([capnp, 'compile', '-o', f'{plugin}:{builders}', f'--src-prefix={fixture}', fixture / 'builders.capnp'])
 # The golden was recorded from the generator's output after review (not written beforehand);
-# the readers in it are unchanged, and every other golden only gained builder blocks.
+# the readers in it are unchanged, and every other golden only gained builder blocks. Copy
+# from reader then added one accessor line to every reader and the copy setters to builders,
+# and nothing else (a diff of the goldens in that change removes no line).
 assert (builders / 'builders.capnp.swift').read_bytes() == \
     (fixture / 'golden/builders.capnp.swift.expected').read_bytes(), 'golden output changed: builders'
 builder_messages = {
