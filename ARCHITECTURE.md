@@ -159,7 +159,7 @@ walk stops; the arena's error is sticky, so a copy cannot tell whether its own s
 the one that failed. After `.outOfSpace` the walk goes on without writing, so
 `requiredByteCount` stays exact; a retry re-reads the source and charges again, so it
 should read from a fresh `Arena`. Recursion is bounded by the builder's nesting limit, at
-two frames per level: a 64-level copy peaks at 16,340 B of stack on Cortex-M4 and 17,512 B
+two frames per level: a 64-level copy peaks at 16,920 B of stack on Cortex-M4 and 17,540 B
 on RV32 under QEMU. Generated readers expose their runtime view as `_capnpStructReader`, a
 `CapnpStructReader` requirement, and the typed list readers as `_capnpListReader`, for the
 generic `setRoot(_:)` and the generated copy setters.

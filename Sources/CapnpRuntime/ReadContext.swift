@@ -68,6 +68,9 @@ struct Frame {
         state.value.charge(words)
     }
 
+    // Inlined, and a `while` loop: on the reader's hot path, the call and a range iterator
+    // cost more than the lookup itself.
+    @inline(__always)
     func segment(_ id: UInt32) -> Segment? {
         guard frame.valid else { return nil }
         if frame.headerBytes == 0 {
@@ -80,16 +83,20 @@ struct Frame {
         // otherwise a lookup could trap, or send a load past the buffer.
         var start = widen(frame.headerBytes)
         let end = widen(bytes.byteCount)
-        for i in 0..<Int(id) {
-            start +=
-                widen(bytes.load(fromByteOffset: 4 + i * 4, as: UInt32.self, .littleEndian)) * 8
+        let count = Int(id)
+        var i = 0
+        while i < count {
+            start &+=
+                widen(bytes.load(fromByteOffset: 4 &+ i &* 4, as: UInt32.self, .littleEndian)) &* 8
             // Stop once the sum passes the buffer, so it stays under byteCount + 2^35 and can
-            // never overflow, however long the table.
+            // never overflow, however long the table. The offsets stay inside the header,
+            // which Frame.parse checked fits the buffer, so they can't overflow either.
             guard start <= end else { return nil }
+            i &+= 1
         }
         let words = widen(
-            bytes.load(fromByteOffset: 4 + Int(id) * 4, as: UInt32.self, .littleEndian))
-        guard start + words * 8 <= end else { return nil }
+            bytes.load(fromByteOffset: 4 &+ count &* 4, as: UInt32.self, .littleEndian))
+        guard start &+ words &* 8 <= end else { return nil }
         // Both now fit an `Int`: the buffer is under `Int.max / 8` bytes (Frame.parse).
         return Segment(
             start: Int(bitPattern: start._lowWord), words: Int(bitPattern: words._lowWord))

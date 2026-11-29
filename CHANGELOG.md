@@ -22,6 +22,14 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 - `capnpMessage()` encodes in one pass: the generated code computes the exact size from the
   value first, instead of building into a 256-byte guess and again at the size that taught
   it, and returns the storage without copying.
+- Readers look up a pointer's segment once per dereference instead of twice: resolving a
+  pointer hands the segment it checked to the struct or list it opens. A pass over every
+  field of the populated oracle message went from 0.60 µs to 0.54 µs, and over a
+  four-segment batch of 1,000 of them by 16%. Every dereference still re-reads the segment
+  table and checks it against the buffer, so a rewritten table still reads as
+  `.invalidPointer`. On Embedded, the inlined lookup costs flash (the Cortex-M4 firmware
+  link, 13,610 to 13,882 bytes), and a resolved pointer is 16 bytes larger, which a deep copy
+  holds at each level (the 64-level copy under QEMU, 16,340 to 16,920 bytes of stack).
 
 ## [0.5.0] - 2026-11-28
 
