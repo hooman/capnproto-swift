@@ -62,7 +62,8 @@ reader, still without allocating, and the new, opt-in `capnpc-swift-values` gene
   gain `_capnpListReader`.
 - `capnpc-swift --version` and `capnpc-swift-values --version` print `0.5.0`.
 - Documentation: the README's figures are regenerated from the gates for `0.5.0` (tests,
-  coverage, compile-fail fixtures, flash and stack sizes), packing, copying and owned values
+  coverage, compile-fail fixtures, flash and stack sizes, and the ESP32-C6 board's run, now
+  including the copy suite), packing, copying and owned values
   are no longer marked unreleased, and the tutorial depends on `0.5.0`. The owned-value cost
   figure compares the decoder with this package's readers only; a comparison with the C++
   and Rust implementations is still to come.
