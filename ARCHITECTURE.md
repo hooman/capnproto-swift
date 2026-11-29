@@ -262,7 +262,7 @@ full and Embedded, byte-identical to the host.
 
 ## Validation boundaries
 
-Host tests (96 tests, 97.5% `CapnpRuntime` line coverage on 6.4.2) cover scalar decoding, framing,
+Host tests (132 tests, 96.8% `CapnpRuntime` line coverage on 6.4.2) cover scalar decoding, framing,
 packed framing (hand-packed frames, including boundary-crossing runs and hostile tables),
 far pointers, all list encodings, nested generic lists, UTF-8/Span/Iterable blob views,
 malformed ranges, shared budgets, nesting, and single- and multi-segment deterministic
