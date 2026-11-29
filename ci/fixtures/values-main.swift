@@ -241,6 +241,14 @@ func deepDecode(_ bytes: [UInt8]) {
     } catch {
         precondition(error == .nestingLimit, "\(error)")
     }
+    // A small stack lowers the reader's limit instead: the reader stops first, and so does the
+    // owned decoder.
+    do {
+        _ = try V.Node(capnp: bytes.span.bytes, options: ReaderOptions(nestingLimit: 16))
+        preconditionFailure("a value deeper than the reader's nesting limit was decoded")
+    } catch {
+        precondition(error == .nestingLimit, "\(error)")
+    }
     print("PASS owned decode depth: views read \(levels) levels, the owned decoder stops at 64")
 }
 

@@ -251,7 +251,11 @@ more) and stop at 64. Past it, decoding records `.nestingLimit` on the arena thr
 the builder has refused. This matters beyond the wire: Swift releases, compares and hashes a
 recursive value recursively, and releasing a boxed chain of 3,000 to 6,000 levels (1,000 to
 3,000 through arrays) overflowed a 512 KiB thread's stack when measured, so a hostile message must not be able to
-decode into one. `capnpMessage()` builds into a 256-byte guess and retries once at
+decode into one. The cap bounds levels, not bytes: a decoding level's frame grows with the
+struct's size, so 64 levels of `values.capnp`'s `Node` need 128-192 KiB of stack on full Wasm
+and 192-256 KiB on Embedded Wasm (64 levels of a small struct fit 64 KiB); `check-wasm.py`
+runs both at a pinned 256 KiB. A small device lowers `ReaderOptions.nestingLimit`, which the
+reader enforces first. `capnpMessage()` builds into a 256-byte guess and retries once at
 `requiredByteCount`. The oracle: every oracle message of four fixtures decodes and re-encodes
 canonical-equal to the C++ encoding, with every unreached word zero; values run on Wasm,
 full and Embedded, byte-identical to the host.

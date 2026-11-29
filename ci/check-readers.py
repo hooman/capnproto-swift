@@ -1059,6 +1059,7 @@ value_rejects = {
     'value-which-field': ('struct S { which @0 :UInt8; union { a @1 :Void; b @2 :Void; } }', r'collides'),
     'value-unknown-member': ('struct S { union { unknown @0 :Void; b @1 :Void; } }', r'collides'),
     'value-hash-field': ('struct S { hashValue @0 :UInt8; }', r'collides'),
+    'value-message-field': ('struct S { capnpMessage @0 :UInt8; }', r'collides'),
 }
 for name, (schema, reject) in value_rejects.items():
     path = work / f'{name}.capnp'

@@ -399,8 +399,13 @@ func receive(_ bytes: [UInt8], into inbox: Inbox) async throws -> [UInt8] {
   struct fields). Encoding a
   value deeper than 64 levels throws `.nestingLimit` too. Values a program builds itself can
   be deeper; keep those built from untrusted input shallow.
-- **Cost.** Decoding the populated oracle message into a value costs about 1.8x reading the
-  same fields in place (1.6 µs against 0.9 µs on an M1 Pro).
+- **Cost.** Decoding the populated oracle message into a value costs about 3x reading the same
+  fields in place (2.5 µs against 0.86 µs on an M1 Pro); encoding it costs 1.3 µs.
+- **Stack.** The depth cap bounds levels, not bytes: each level of decoding costs stack in
+  proportion to the struct's size. 64 levels of a small struct fit a 64 KiB stack on Embedded
+  Wasm, but 64 levels of a large one (`ci/fixtures/values.capnp`'s `Node`) need 192 to
+  256 KiB. On a small stack, lower `ReaderOptions.nestingLimit` too: the reader then stops
+  sooner, and so does the decoder.
 - **Embedded.** The values compile Embedded with allocation allowed, for armv7em and riscv32,
   and need only an allocator and `arc4random_buf`, no Unicode tables; they run on Embedded
   Wasm. The readers, builders and runtime stay allocation-free.
@@ -435,6 +440,10 @@ The generator diagnoses, in the files it generates:
   `CapnpRuntime`, `Type`, `Protocol` or a scalar type such as `UInt16`, which would shadow
   names the generated code uses
 - two generated types with the same Swift name in one scope (struct `E` and enum `EReader`)
+- for owned value types only (`capnpc-swift-values`): a struct or group whose name would shadow
+  a name the values file uses unqualified (`String`, `Hasher`, `Which` and others), a field
+  named `which` beside an unnamed union, `hashValue` or `capnpMessage`, and a union member
+  named `unknown`
 
 An unused interface in an imported file doesn't block generation.
 

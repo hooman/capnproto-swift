@@ -206,7 +206,7 @@ extension SwiftGenerator {
         let reader = try qualifiedName(node.id)
         let builder = try qualifiedBuilderName(node.id)
         let union = node.discriminantCount > 0
-        var members: Set<String> = ["hashValue"]
+        var members: Set<String> = ["hashValue", "capnpMessage"]  // generated members
         func member(_ field: SchemaField) throws {
             guard members.insert(field.name).inserted, !(union && field.name == "which") else {
                 throw CompilerFailure("field name \(field.name) collides in value type \(name)")

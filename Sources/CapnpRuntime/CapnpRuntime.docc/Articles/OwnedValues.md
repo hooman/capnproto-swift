@@ -66,3 +66,8 @@ uses `String`'s rules.
 comparing or hashing a value recurses, so a hostile message must not be able to build one deep
 enough to overflow the stack. A value a program builds itself can be deeper, and encoding it
 throws ``BuildError/nestingLimit``; keep values built from untrusted input shallow.
+
+The cap bounds levels, not stack bytes: each level costs stack in proportion to the struct's
+size. On Embedded Wasm, 64 levels of a small struct fit a 64 KiB stack, while 64 levels of a
+large one needed 192 to 256 KiB. On a small stack, lower ``ReaderOptions/nestingLimit``: the
+reader stops first, and so does the decoder.
