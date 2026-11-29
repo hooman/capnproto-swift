@@ -6,6 +6,10 @@ name: site
 #
 #   gh workflow run site.yml -R hooman/capnproto-swift -f tag=0.4.0
 #
+# Whether this run was started by hand is read from the inputs, not github.event_name: under
+# workflow_call, github.event_name is the caller's event, and release.yml is itself started by
+# hand (workflow_dispatch). A call always passes `ref` (required there); a run by hand has none.
+#
 # Build and deploy are separate jobs, the pattern actions/deploy-pages documents. The artifact's
 # name includes the run attempt, because every attempt of a run uploads its own, and
 # deploy-pages refuses a run with more than one artifact of the name it's given.
@@ -57,7 +61,7 @@ jobs:
       - id: name
         run: echo "artifact=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
       - name: Refuse anything but a released tag, when run by hand
-        if: github.event_name == 'workflow_dispatch'
+        if: ${{ !inputs.ref }}
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -66,11 +70,11 @@ jobs:
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || inputs.ref }}
+          ref: ${{ !inputs.ref && format('refs/tags/{0}', inputs.tag) || inputs.ref }}
       - run: apt-get update && apt-get install -y capnproto libcapnp-dev python3
       - name: Build the site and its badge data
         env:
-          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || inputs.version }}
+          VERSION: ${{ !inputs.ref && inputs.tag || inputs.version }}
           CAPNP_VERSIONS: ${{ inputs.capnp_versions }}
         shell: bash
         run: |
