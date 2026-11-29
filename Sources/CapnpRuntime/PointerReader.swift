@@ -9,6 +9,10 @@ struct ResolvedPointer {
     let pointer: RawPointer
     let segmentID: UInt32
     let targetByte: Int
+    // The segment the target lies in, from resolve's own lookup, so a dereference reads the
+    // live table once. It was checked against the buffer, whose size never changes, so bounds
+    // taken from it stay inside the buffer whatever a peer writes later.
+    let segment: Segment
 }
 
 /// A borrowed pointer slot. Typed accessors validate and charge each traversal.
@@ -57,6 +61,7 @@ public struct PointerReader: ~Escapable, ~Sendable {
         }
         var id = segmentID
         var origin = pointerByte
+        var targetSegment = segment
         if pointer.kind == .far {
             id = pointer.farSegmentID
             guard let landing = context.segment(id) else {
@@ -96,12 +101,13 @@ public struct PointerReader: ~Escapable, ~Sendable {
                 }
                 return ResolvedPointer(
                     pointer: tag, segmentID: pointer.farSegmentID,
-                    targetByte: Int(byte._lowWord))
+                    targetByte: Int(byte._lowWord), segment: target)
             }
             guard pointer.kind == .structure || pointer.kind == .list else {
                 context.report(.invalidPointer)
                 return nil
             }
+            targetSegment = landing
         }
         let (offset, overflow1) = Int(pointer.signedOffsetWords).multipliedReportingOverflow(by: 8)
         let (after, overflow2) = origin.addingReportingOverflow(8)
@@ -110,7 +116,8 @@ public struct PointerReader: ~Escapable, ~Sendable {
             context.report(.invalidPointer)
             return nil
         }
-        return ResolvedPointer(pointer: pointer, segmentID: id, targetByte: Int(target))
+        return ResolvedPointer(
+            pointer: pointer, segmentID: id, targetByte: Int(target), segment: targetSegment)
     }
 
     /// Open a struct. A null pointer reads as the empty struct (schema defaults).
@@ -140,8 +147,7 @@ public struct PointerReader: ~Escapable, ~Sendable {
         }
         let dataWords = Int(p.structDataWords)
         let pointerWords = Int(p.structPointerWords)
-        guard let segment = context.segment(resolved.segmentID),
-            segment.contains(resolved.targetByte, words: widen(dataWords + pointerWords))
+        guard resolved.segment.contains(resolved.targetByte, words: widen(dataWords + pointerWords))
         else {
             context.report(.invalidPointer)
             return empty
@@ -175,10 +181,7 @@ public struct PointerReader: ~Escapable, ~Sendable {
             context.report(.typeMismatch)
             return empty
         }
-        guard let segment = context.segment(resolved.segmentID) else {
-            context.report(.invalidPointer)
-            return empty
-        }
+        let segment = resolved.segment
         let encoding = ElementSize(code: p.listElementSizeCode)
         var count = Int(p.listElementCount)
         var dataBits = encoding.dataBits
