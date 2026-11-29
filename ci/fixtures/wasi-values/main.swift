@@ -6,11 +6,15 @@
 // - `D`: values.capnp's 100-level Node chain. Decoding must throw .nestingLimit after 64
 //   levels, even with ReaderOptions.nestingLimit at 1000.
 // - `C` (no message): a 64-level builders.capnp value, the deepest that encodes, round-trips,
-//   compares, hashes and is released; one level more throws .nestingLimit.
+//   compares, hashes and is released; one level more throws .nestingLimit. Also the 32-bit
+//   size ceiling: `_capnpMessageCapacity(words:)` gives 268,435,448 bytes at most, and past
+//   that throws .messageTooLarge instead of trapping.
+// Every encode here first predicts its exact size (`_capnpEncodedByteCount()`).
 // The deep modes show the depth cap's recursion fits that stack on Wasm32; a 64-level decode
 // of the large Node needs 128-192 KiB (full) or 192-256 KiB (Embedded), measured 2026-11-28.
 
 import CapnpRuntime
+import CapnpValues
 import WASILibc
 
 func readAll() -> [UInt8] {
@@ -29,8 +33,10 @@ func readAll() -> [UInt8] {
 func roundTrip(_ input: [UInt8]) -> [UInt8] {
     guard let value = try? Capnp_9eb32e19f86f3a01.Example(capnp: input.span.bytes),
         let encoded = try? value.capnpMessage(),
-        let again = try? Capnp_9eb32e19f86f3a01.Example(capnp: encoded.span.bytes)
+        let again = try? Capnp_9eb32e19f86f3a01.Example(capnp: encoded.span.bytes),
+        let predicted = try? value._capnpEncodedByteCount()
     else { preconditionFailure("owned round trip failed") }
+    precondition(predicted == encoded.count, "the predicted size differs from the encoding")
     precondition(
         again == value && again.hashValue == value.hashValue, "round trip changed the value")
     return encoded
@@ -66,6 +72,7 @@ func deepModes(_ mode: UInt8, _ message: [UInt8]) {
     do {
         let deep = chain(63)
         let encoded = try deep.capnpMessage()
+        precondition(try deep._capnpEncodedByteCount() == encoded.count)
         let back = try Capnp_b0b1d0e2c3a4f501.Root(capnp: encoded.span.bytes)
         precondition(back == deep && back.hashValue == deep.hashValue)
     } catch {
@@ -76,6 +83,21 @@ func deepModes(_ mode: UInt8, _ message: [UInt8]) {
         preconditionFailure("65 levels must not encode")
     } catch {
         precondition(error == .nestingLimit)
+    }
+    let ceiling = min(Int.max / 64, 1 << 29) * 8
+    precondition(Int.bitWidth == 32 && ceiling == 268_435_448)
+    do {
+        precondition(try _capnpMessageCapacity(words: UInt64(ceiling - 16) / 8) == ceiling)
+    } catch {
+        preconditionFailure("the ceiling itself must fit: \(error)")
+    }
+    for words in [UInt64(ceiling - 16) / 8 + 1, UInt64(Int.max), UInt64.max] {
+        do {
+            _ = try _capnpMessageCapacity(words: words)
+            preconditionFailure("too large must throw")
+        } catch {
+            precondition(error == .messageTooLarge)
+        }
     }
     print("PASS values 64-level chain")
 }

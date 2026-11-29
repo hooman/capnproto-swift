@@ -23,8 +23,13 @@
 //   group of union members only) is an enum named for its field (`named` gives `Named`).
 //   Enum-typed union members carry their raw value (`shade(raw: UInt16)`).
 // - `==` and `hash(into:)` compare text by UTF-8 bytes and floats by bit pattern.
+// - One-pass encode: `_capnpEncodedByteCount() throws(BuildError) -> Int` is the exact size
+//   `capnpMessage()` returns, computed from the value before building. For any value that
+//   encodes, the two agree; `CapnpValues._capnpMessageCapacity(words:)` turns a word count
+//   into that size, or throws `.messageTooLarge` past what any builder can use.
 
 import CapnpRuntime
+import CapnpValues
 import Foundation
 
 typealias R = Capnp_9eb32e19f86f3a01
@@ -39,10 +44,12 @@ func load(_ path: Substring) -> [UInt8] {
 /// Decode, encode, decode again; the two values must be equal. Returns the encoding.
 func round<T: Hashable>(
     _ bytes: [UInt8], _ decode: (RawSpan) throws(ReadError) -> T,
-    _ encode: (T) throws(BuildError) -> [UInt8]
+    _ encode: (T) throws(BuildError) -> [UInt8], _ size: (T) throws(BuildError) -> Int
 ) throws -> [UInt8] {
     let value = try decode(bytes.span.bytes)
     let encoded = try encode(value)
+    let predicted = try size(value)
+    precondition(predicted == encoded.count, "predicted \(predicted) bytes, encoded \(encoded.count)")
     let again = try decode(encoded.span.bytes)
     precondition(again == value, "a value differs from itself decoded from its own encoding")
     precondition(again.hashValue == value.hashValue, "equal values hash differently")
@@ -54,27 +61,33 @@ func roundTrip(_ type: Substring, _ bytes: [UInt8]) throws -> [UInt8] {
     case "Example":
         return try round(
             bytes, { s throws(ReadError) in try R.Example(capnp: s) },
-            { v throws(BuildError) in try v.capnpMessage() })
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
     case "Old":
         return try round(
             bytes, { s throws(ReadError) in try R.Old(capnp: s) },
-            { v throws(BuildError) in try v.capnpMessage() })
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
     case "New":
         return try round(
             bytes, { s throws(ReadError) in try R.New(capnp: s) },
-            { v throws(BuildError) in try v.capnpMessage() })
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
     case "Root":
         return try round(
             bytes, { s throws(ReadError) in try B.Root(capnp: s) },
-            { v throws(BuildError) in try v.capnpMessage() })
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
     case "Palette":
         return try round(
             bytes, { s throws(ReadError) in try E.Palette(capnp: s) },
-            { v throws(BuildError) in try v.capnpMessage() })
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
     case "Node":
         return try round(
             bytes, { s throws(ReadError) in try V.Node(capnp: s) },
-            { v throws(BuildError) in try v.capnpMessage() })
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
     default: preconditionFailure("unknown type \(type)")
     }
 }
@@ -193,6 +206,51 @@ func keys() throws {
         preconditionFailure("65 levels must not encode")
     } catch {
         precondition(error == .nestingLimit, "\(error)")
+    }
+    checks += 1
+
+    // Sizes: the predicted size is the encoded size, through every allocation rule (empty
+    // inner lists, an empty inner struct list's tag word, empty text and data elements, an
+    // empty union text written as its tag only, groups, named unions, cycles, enum lists).
+    func sized<T>(_ value: T, _ size: (T) throws(BuildError) -> Int, _ encode: (T) throws(BuildError) -> [UInt8]) throws {
+        let predicted = try size(value)
+        let encoded = try encode(value)
+        precondition(predicted == encoded.count, "predicted \(predicted) bytes, encoded \(encoded.count)")
+    }
+    func sizedNode(_ n: V.Node) throws {
+        try sized(n, { v throws(BuildError) in try v._capnpEncodedByteCount() }, { v throws(BuildError) in try v.capnpMessage() })
+    }
+    try sizedNode(V.Node())
+    var shapes = V.Node()
+    shapes.name = "shapes"
+    shapes.matrix = [[], ["", "a"]]
+    shapes.blobs = [[], [[], [1, 2, 3, 4, 5, 6, 7, 8, 9]]]
+    var target = V.Edge()
+    target.note = "1234567"  // seven bytes and the NUL: exactly one word
+    target.target = leaf
+    shapes.grid = [[], [V.Edge()], [target, V.Edge()]]
+    shapes.edges = [target]
+    shapes._capnpRaw_kinds = [0, 9, 1]
+    shapes.next = tree
+    shapes.owner = owner
+    try sizedNode(shapes)
+    for which: V.Node.Which in [.leaf, .weight(2.5), .child(nil), .child(leaf), .tags([]), .tags(["", "t"]), .label(""), .label("12345678")] {
+        var n = shapes
+        n.which = which
+        try sizedNode(n)
+    }
+    try sized(chain(63), { v throws(BuildError) in try v._capnpEncodedByteCount() }, { v throws(BuildError) in try v.capnpMessage() })
+    try sized(E.Palette(), { v throws(BuildError) in try v._capnpEncodedByteCount() }, { v throws(BuildError) in try v.capnpMessage() })
+    // The size of a message no builder can hold is .messageTooLarge, not a trap or a wrap.
+    let ceiling = min(Int.max / 64, 1 << 29) * 8  // builderCapacity(byteCount: .max)
+    precondition(try CapnpValues._capnpMessageCapacity(words: UInt64(ceiling - 16) / 8) == ceiling)
+    for words in [UInt64(ceiling - 16) / 8 + 1, UInt64(Int.max), UInt64.max] {
+        do {
+            _ = try CapnpValues._capnpMessageCapacity(words: words)
+            preconditionFailure("\(words) words must be too large")
+        } catch {
+            precondition(error == .messageTooLarge, "\(error)")
+        }
     }
     checks += 1
 
