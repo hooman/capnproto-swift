@@ -2,6 +2,8 @@
 // readers and builders at build time. The plugin only *describes* commands; capnp runs them and
 // invokes capnpc-swift, which writes relative to the output directory capnp selects.
 //
+// CapnpValuesPlugin is a copy of this source for owned value types: keep the two in sync.
+//
 // Consuming targets must still enable the Lifetimes experimental feature and depend on
 // CapnpRuntime; a build-tool plugin cannot add swiftSettings to its host target.
 

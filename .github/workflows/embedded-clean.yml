@@ -84,9 +84,10 @@ jobs:
           brew install capnp
           swift test
           swift test -c release
+          swift build --product capnpc-swift && swift build --product capnpc-swift-values
           python3 ci/check-readers.py --swiftc "$(command -v swiftc)" --plugin .build/debug/capnpc-swift --work /tmp/readers --skip-compile-fail
-          python3 ci/check-compile-fail.py --swiftc "$(command -v swiftc)" --mode contract --runtime-module-dir /tmp/readers/host --generated /tmp/readers/readers.capnp.swift --work /tmp/readers/compile-fail
-          python3 ci/check-cross.py --swiftc "$(command -v swiftc)" --target armv7em-none-none-eabi --generated /tmp/readers/readers.capnp.swift
+          python3 ci/check-compile-fail.py --swiftc "$(command -v swiftc)" --mode contract --runtime-module-dir /tmp/readers/host --generated /tmp/readers/readers.capnp.swift --values /tmp/readers/owned --work /tmp/readers/compile-fail
+          python3 ci/check-cross.py --swiftc "$(command -v swiftc)" --target armv7em-none-none-eabi --generated /tmp/readers/readers.capnp.swift --values /tmp/readers/owned
       - id: capnp
         run: echo "version=$(capnp --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
 
@@ -120,11 +121,14 @@ jobs:
       - run: swift test -c release
       - run: SWIFTC=/usr/bin/swiftc TARGET=x86_64-unknown-linux-gnu bash ci/check-embedded-clean.sh
       - run: SWIFTC=/usr/bin/swiftc TARGET=armv7em-none-none-eabi bash ci/check-embedded-clean.sh
+      - run: swift build --product capnpc-swift && swift build --product capnpc-swift-values
       - run: python3 ci/check-readers.py --plugin .build/debug/capnpc-swift --work /tmp/readers --skip-compile-fail
       - name: Compile-fail contract suite
-        run: python3 ci/check-compile-fail.py --swiftc /usr/bin/swiftc --mode contract --runtime-module-dir /tmp/readers/host --generated /tmp/readers/readers.capnp.swift --work /tmp/readers/compile-fail
+        run: python3 ci/check-compile-fail.py --swiftc /usr/bin/swiftc --mode contract --runtime-module-dir /tmp/readers/host --generated /tmp/readers/readers.capnp.swift --values /tmp/readers/owned --work /tmp/readers/compile-fail
       - run: python3 ci/check-cross.py --swiftc /usr/bin/swiftc --target x86_64-unknown-linux-gnu --generated /tmp/readers/readers.capnp.swift
-      - run: python3 ci/check-cross.py --swiftc /usr/bin/swiftc --target armv7em-none-none-eabi --generated /tmp/readers/readers.capnp.swift
+      - run: python3 ci/check-cross.py --swiftc /usr/bin/swiftc --target armv7em-none-none-eabi --generated /tmp/readers/readers.capnp.swift --values /tmp/readers/owned
+      - name: Owned value types for RV32 (Embedded, allocating; no Unicode tables)
+        run: python3 ci/check-cross.py --swiftc /usr/bin/swiftc --target riscv32-none-none-eabi --generated /tmp/readers/readers.capnp.swift --values /tmp/readers/owned
       - name: Embedded debug info (-gline-tables-only required; -g known upstream crash)
         run: SWIFTC=/usr/bin/swiftc TARGET=armv7em-none-none-eabi bash ci/check-debug-info.sh
       - name: armv7em firmware link against ci/firmware/stubs.c only
@@ -167,6 +171,8 @@ jobs:
         run: python3 ci/build-site.py --out /tmp/site
       - name: The DocC tutorial builds and runs against this checkout
         run: python3 ci/check-tutorial.py --work /tmp/tutorial
+      - name: CapnpValuesPlugin matches CapnpGeneratorPlugin, and builds and runs a package
+        run: python3 ci/check-values-plugin.py --work /tmp/values-plugin
       - name: Badge data (coverage, capnp version), as the release publishes it
         run: python3 ci/site-badges.py --out /tmp/site
 
@@ -183,8 +189,9 @@ jobs:
       - run: apt-get update && apt-get install -y capnproto libcapnp-dev python3
       - run: swift test
       - run: SWIFTC="$(command -v swiftc)" TARGET=armv7em-none-none-eabi bash ci/check-embedded-clean.sh
+      - run: swift build --product capnpc-swift && swift build --product capnpc-swift-values
       - run: python3 ci/check-readers.py --plugin .build/debug/capnpc-swift --work /tmp/readers --skip-compile-fail
       - name: Compile-fail contract suite and watchlist tripwires
-        run: python3 ci/check-compile-fail.py --swiftc "$(command -v swiftc)" --mode all --runtime-module-dir /tmp/readers/host --generated /tmp/readers/readers.capnp.swift --work /tmp/readers/compile-fail
+        run: python3 ci/check-compile-fail.py --swiftc "$(command -v swiftc)" --mode all --runtime-module-dir /tmp/readers/host --generated /tmp/readers/readers.capnp.swift --values /tmp/readers/owned --work /tmp/readers/compile-fail
       - name: Embedded debug info (reports when the upstream -g crash is fixed)
         run: SWIFTC="$(command -v swiftc)" TARGET=armv7em-none-none-eabi bash ci/check-debug-info.sh

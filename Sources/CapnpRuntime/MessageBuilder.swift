@@ -406,3 +406,6 @@ extension StructBuilder {
             state: MutableRef(&state.value), layout: layout)
     }
 }
+
+// `Error` (and so `Sendable`): plain integer codes, thrown by owned value types (CapnpValues).
+extension BuildError: Error {}

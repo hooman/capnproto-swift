@@ -278,6 +278,12 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             _capnpBuilder.setData(Int16(0), at: 26, default: Int16(0))
             _capnpBuilder.setData(Int16(0), at: 27, default: Int16(0))
         }
+        // Clear the union and write a raw discriminant, which may be unknown to this
+        // schema version. For generated owned value types.
+        public mutating func _capnpSetWhich(_ raw: UInt16) {
+            _capnpClearUnion()
+            _capnpBuilder.setData(raw, at: 24, default: UInt16(0))
+        }
         public func `flag`() -> Bool {
             _capnpBuilder.data(at: 0, default: true)
         }
@@ -350,6 +356,11 @@ public enum Capnp_b0b1d0e2c3a4f501 {
         public mutating func `setLevel`(_ value: Capnp_b0b1d0e2c3a4f501.`Level`) {
             _capnpBuilder.setData(value.rawValue, at: 18, default: UInt16(1))
         }
+        // Write a raw ordinal, which may be unknown to this schema version. For
+        // generated owned value types.
+        public mutating func _capnpSetRaw_level(_ raw: UInt16) {
+            _capnpBuilder.setData(raw, at: 18, default: UInt16(1))
+        }
         @_lifetime(&self)
         public mutating func `initChild`() -> Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`ChildBuilder` {
             return Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`ChildBuilder`(_capnpBuilder.initStruct(at: 0, dataWords: Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`ChildBuilder`._capnpDataWords, pointerCount: Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`ChildBuilder`._capnpPointerCount))
@@ -417,6 +428,12 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             private mutating func _capnpClearUnion() {
                 _capnpBuilder.setData(UInt8(0), at: 17, default: UInt8(0))
                 _capnpBuilder.setData(UInt64(0), at: 7, default: UInt64(0))
+            }
+            // Clear the union and write a raw discriminant, which may be unknown to this
+            // schema version. For generated owned value types.
+            public mutating func _capnpSetWhich(_ raw: UInt16) {
+                _capnpClearUnion()
+                _capnpBuilder.setData(raw, at: 25, default: UInt16(0))
             }
             public func `a`() -> UInt8 {
                 _capnpBuilder.data(at: 17, default: UInt8(0))
@@ -493,6 +510,11 @@ public enum Capnp_b0b1d0e2c3a4f501 {
             }
             public mutating func `setLevel`(_ value: Capnp_b0b1d0e2c3a4f501.`Level`) {
                 _capnpBuilder.setData(value.rawValue, at: 4, default: UInt16(0))
+            }
+            // Write a raw ordinal, which may be unknown to this schema version. For
+            // generated owned value types.
+            public mutating func _capnpSetRaw_level(_ raw: UInt16) {
+                _capnpBuilder.setData(raw, at: 4, default: UInt16(0))
             }
             @_lifetime(&self)
             public mutating func `initInner`() -> Capnp_b0b1d0e2c3a4f501.`RootBuilder`.`ChildBuilder` {

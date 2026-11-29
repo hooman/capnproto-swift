@@ -17,7 +17,8 @@ Update and merge the docs first, in a PR like any other change:
   every figure the gates produce. Regenerate them; don't edit numbers by hand.
 - The DocC catalog (`Sources/CapnpRuntime/CapnpRuntime.docc`): new API, articles, and the
   tutorial's dependency pin.
-- `Sources/capnpc-swift/main.swift`: `--version` prints the new version.
+- `Sources/CapnpcSwiftCore/Driver.swift`: `capnpcSwiftVersion`, which both executables'
+  `--version` print.
 
 The release refuses to start unless `capnpc-swift --version` names the version, and README,
 CHANGELOG and the DocC catalog each changed since the previous tag (`ci/check-release.sh`).

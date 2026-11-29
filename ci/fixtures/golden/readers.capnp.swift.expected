@@ -143,6 +143,12 @@ public enum Capnp_9eb32e19f86f3a01 {
             _capnpBuilder.clearPointer(at: 10)
             _capnpBuilder.setData(UInt64(0), at: 6, default: UInt64(0))
         }
+        // Clear the union and write a raw discriminant, which may be unknown to this
+        // schema version. For generated owned value types.
+        public mutating func _capnpSetWhich(_ raw: UInt16) {
+            _capnpClearUnion()
+            _capnpBuilder.setData(raw, at: 18, default: UInt16(0))
+        }
         public func `boolField`() -> Bool {
             _capnpBuilder.data(at: 0, default: true)
         }

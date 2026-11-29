@@ -14,11 +14,11 @@ struct GeneratedFile {
 
 struct SwiftGenerator {
     let request: SchemaRequest
-    private let availability =
+    let availability =
         "@available(anyAppleOS 27, *)"
 
     // Warnings are for rendered structs only, in render order, so stderr is deterministic.
-    func generate() throws -> (files: [GeneratedFile], warnings: [String]) {
+    func generate(values: Bool = false) throws -> (files: [GeneratedFile], warnings: [String]) {
         var output: [GeneratedFile] = []
         var warnings: [String] = []
         var paths: Set<String> = []
@@ -63,6 +63,14 @@ struct SwiftGenerator {
             }
             lines.append("}")
             output.append(GeneratedFile(path: path, contents: lines.joined(separator: "\n") + "\n"))
+            if values {
+                let valuesPath = file.filename + ".values.swift"
+                guard paths.insert(valuesPath).inserted else {
+                    throw CompilerFailure("duplicate output path: \(valuesPath)")
+                }
+                output.append(
+                    GeneratedFile(path: valuesPath, contents: try renderValuesFile(file)))
+            }
         }
         return (output, warnings)
     }
@@ -72,7 +80,7 @@ struct SwiftGenerator {
     // tab are dropped, as are the bidi override and isolate characters that can make source
     // display differently from how it compiles (U+202A-U+202E, U+2066-U+2069). Trailing
     // whitespace and leading or trailing blank lines are dropped; no doc means no lines.
-    private func docLines(_ text: String?) -> [String] {
+    func docLines(_ text: String?) -> [String] {
         guard let text else { return [] }
         var lines: [String] = []
         var line = String.UnicodeScalarView()
@@ -106,13 +114,13 @@ struct SwiftGenerator {
 
     // Annotation declarations (kind 5) generate nothing; every other kind is rendered or
     // diagnosed by the caller.
-    private func children(of id: UInt64) -> [SchemaNode] {
+    func children(of id: UInt64) -> [SchemaNode] {
         request.nodes.values.filter { $0.scope == id && $0.kind != 5 }.sorted { $0.id < $1.id }
     }
 
     // Quote every accepted name so Swift keywords need no evolving special-case list.
     // Reject invalid names instead of renaming them inconsistently across references.
-    private func identifier(_ name: String) throws -> String {
+    func identifier(_ name: String) throws -> String {
         let scalars = Array(name.unicodeScalars)
         func letter(_ c: UnicodeScalar) -> Bool {
             (65...90).contains(c.value) || (97...122).contains(c.value) || c == "_"
@@ -127,7 +135,7 @@ struct SwiftGenerator {
         return "\u{60}" + name + "\u{60}"
     }
 
-    private func declaredName(_ node: SchemaNode) throws -> String {
+    func declaredName(_ node: SchemaNode) throws -> String {
         guard let parent = request.nodes[node.scope] else {
             throw CompilerFailure("missing scope for node \(node.id)")
         }
@@ -139,13 +147,13 @@ struct SwiftGenerator {
     }
 
     // Struct and group readers take a `Reader` suffix; enums and constants keep their name.
-    private func localName(_ node: SchemaNode) throws -> String {
+    func localName(_ node: SchemaNode) throws -> String {
         try identifier(declaredName(node) + (node.kind == 1 ? "Reader" : ""))
     }
 
     // Follow lexical scopes only, not field references: recursive structs are legal.
     // The depth cap also rejects malformed cycles in the scope graph.
-    private func qualifiedName(_ id: UInt64, depth: Int = 0) throws -> String {
+    func qualifiedName(_ id: UInt64, depth: Int = 0) throws -> String {
         guard depth < 64, let node = request.nodes[id] else {
             throw CompilerFailure("missing or cyclic schema type \(id)")
         }
@@ -156,7 +164,7 @@ struct SwiftGenerator {
         return try qualifiedName(node.scope, depth: depth + 1) + "." + localName(node)
     }
 
-    private func validate(_ node: SchemaNode) throws {
+    func validate(_ node: SchemaNode) throws {
         guard !node.generic else {
             throw CompilerFailure("generic structs are unsupported")
         }
@@ -210,7 +218,7 @@ struct SwiftGenerator {
         }
     }
 
-    private func render(
+    func render(
         _ node: SchemaNode, depth: Int, warnings: inout [String]
     ) throws -> [String] {
         guard depth < 64, node.kind == 1 else {
@@ -296,7 +304,7 @@ struct SwiftGenerator {
         return lines
     }
 
-    private func renderChild(
+    func renderChild(
         _ node: SchemaNode, depth: Int, warnings: inout [String]
     ) throws -> [String] {
         switch node.kind {
@@ -311,7 +319,7 @@ struct SwiftGenerator {
     // reuse the field-default expressions (floats by bit pattern, so NaN payloads and -0.0
     // survive). Text, data, struct, list and AnyPointer constants need an embedded
     // default-message reader, which the generator does not emit yet.
-    private func renderConstant(_ node: SchemaNode) throws -> [String] {
+    func renderConstant(_ node: SchemaNode) throws -> [String] {
         let name = try declaredName(node)
         guard let constant = node.constant else {
             throw CompilerFailure("missing constant value: \(name)")
@@ -353,14 +361,14 @@ struct SwiftGenerator {
     // enum with one of these names would shadow them in its scope. `Type` and `Protocol` cannot
     // be named through a qualified reference (`Outer.Type` is the metatype). capnp rejects
     // underscores in names, so the `Capnp_` file namespaces cannot be shadowed.
-    private static let reservedEnumNames: Set<String> = [
+    static let reservedEnumNames: Set<String> = [
         "Void", "Bool", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64",
         "Float", "Double", "Swift", "CapnpRuntime", "Type", "Protocol",
     ]
 
     // Checked here, at render time, and never in RequestDecoder: an imported file that is not
     // generated may declare enums Swift cannot represent.
-    private func renderEnum(
+    func renderEnum(
         _ node: SchemaNode, depth: Int, warnings: inout [String]
     ) throws -> [String] {
         guard depth < 64 else {
@@ -395,7 +403,7 @@ struct SwiftGenerator {
     // `nil` from the getter means an ordinal this schema version does not know; the raw
     // accessor (reserved `_capnp` prefix, so no schema name collides) still returns it, after
     // the same XOR default as the getter.
-    private func enumField(_ field: SchemaField, node: SchemaNode) throws -> [String] {
+    func enumField(_ field: SchemaField, node: SchemaNode) throws -> [String] {
         let type = try swiftType(field.type)
         let reader =
             field.discriminant == UInt16.max
@@ -429,15 +437,15 @@ struct SwiftGenerator {
     // from reader); groups get none.
 
     /// The type names a declaration generates in its scope: a struct has a reader and a builder.
-    private func generatedTypeNames(_ node: SchemaNode) throws -> [String] {
+    func generatedTypeNames(_ node: SchemaNode) throws -> [String] {
         node.kind == 1 ? [try localName(node), try builderName(node)] : [try localName(node)]
     }
 
-    private func builderName(_ node: SchemaNode) throws -> String {
+    func builderName(_ node: SchemaNode) throws -> String {
         try identifier(declaredName(node) + "Builder")
     }
 
-    private func qualifiedBuilderName(_ id: UInt64, depth: Int = 0) throws -> String {
+    func qualifiedBuilderName(_ id: UInt64, depth: Int = 0) throws -> String {
         guard depth < 64, let node = request.nodes[id] else {
             throw CompilerFailure("missing or cyclic schema type \(id)")
         }
@@ -448,7 +456,7 @@ struct SwiftGenerator {
         return try qualifiedBuilderName(node.scope, depth: depth + 1) + "." + builderName(node)
     }
 
-    private func renderBuilder(_ node: SchemaNode, depth: Int) throws -> [String] {
+    func renderBuilder(_ node: SchemaNode, depth: Int) throws -> [String] {
         guard depth < 64, node.kind == 1 else {
             throw CompilerFailure("unsupported or excessively nested declaration \(node.id)")
         }
@@ -482,7 +490,15 @@ struct SwiftGenerator {
             for field in node.fields where field.discriminant != UInt16.max {
                 lines += try clearLines(field, depth: 0).map { "        " + $0 }
             }
-            lines.append("    }")
+            lines += [
+                "    }",
+                "    // Clear the union and write a raw discriminant, which may be unknown to this",
+                "    // schema version. For generated owned value types.",
+                "    public mutating func _capnpSetWhich(_ raw: UInt16) {",
+                "        _capnpClearUnion()",
+                "        _capnpBuilder.setData(raw, at: \(node.discriminantOffset), default: UInt16(0))",
+                "    }",
+            ]
         }
         for field in node.fields {
             let prelude =
@@ -532,7 +548,14 @@ struct SwiftGenerator {
                         "    public mutating func \(try member("set" + upper))(_ value: \(type)) {",
                     ]
                 lines +=
-                    prelude + ["        _capnpBuilder.setData(value.rawValue, \(at))", "    }"]
+                    prelude + [
+                        "        _capnpBuilder.setData(value.rawValue, \(at))",
+                        "    }",
+                        "    // Write a raw ordinal, which may be unknown to this schema version. For",
+                        "    // generated owned value types.",
+                        "    public mutating func _capnpSetRaw_\(field.name)(_ raw: UInt16) {",
+                    ]
+                lines += prelude + ["        _capnpBuilder.setData(raw, \(at))", "    }"]
             case .structure(let id):
                 let type = try qualifiedBuilderName(id)
                 lines +=
@@ -598,7 +621,7 @@ struct SwiftGenerator {
 
     /// A copy setter (copy from reader): deep-copy a reader of the field's type into it, after
     /// the union prelude, if any.
-    private func copySetter(
+    func copySetter(
         _ method: String, reader: String, call: String, field: SchemaField, prelude: [String]
     ) -> [String] {
         [
@@ -608,7 +631,7 @@ struct SwiftGenerator {
     }
 
     /// The runtime list builder for a list of `element`.
-    private func builderListType(_ element: FieldType) throws -> String {
+    func builderListType(_ element: FieldType) throws -> String {
         switch element {
         case .scalar(.void): return "CapnpRuntime.VoidListBuilder"
         case .scalar(let scalar): return "CapnpRuntime.PrimitiveListBuilder<\(scalar.swift)>"
@@ -624,7 +647,7 @@ struct SwiftGenerator {
 
     /// Statements that zero one union member's storage: data bits, pointers (with their
     /// subtrees), and a group's fields and own discriminant.
-    private func clearLines(_ field: SchemaField, depth: Int) throws -> [String] {
+    func clearLines(_ field: SchemaField, depth: Int) throws -> [String] {
         guard depth < 64 else { throw CompilerFailure("excessively nested group \(field.name)") }
         if let groupID = field.groupID {
             guard let group = request.nodes[groupID] else {
@@ -652,7 +675,7 @@ struct SwiftGenerator {
         }
     }
 
-    private func swiftType(_ type: FieldType) throws -> String {
+    func swiftType(_ type: FieldType) throws -> String {
         switch type {
         case .scalar(let scalar): return scalar.swift
         case .text: return "CapnpRuntime.TextReader"
@@ -680,7 +703,7 @@ struct SwiftGenerator {
         }
     }
 
-    private func pointerExpression(_ type: FieldType, pointer: String) throws -> String {
+    func pointerExpression(_ type: FieldType, pointer: String) throws -> String {
         switch type {
         case .text: return "\(pointer).text()"
         case .data: return "\(pointer).data()"

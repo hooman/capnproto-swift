@@ -73,3 +73,12 @@ public struct StructReader: ~Escapable, ~Sendable {
             segmentID: segmentID, nestingLimit: nestingLimit)
     }
 }
+
+extension StructReader {
+    /// Record `error` on this reader's arena, as a failed read does: the first error is kept.
+    /// For generated owned value types, which stop decoding past 64 levels even when
+    /// ``ReaderOptions/nestingLimit`` allows more, and report ``ReadError/nestingLimit``.
+    public func _capnpReport(_ error: ReadError) {
+        context.report(error)
+    }
+}
