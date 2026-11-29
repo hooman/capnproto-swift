@@ -22,8 +22,10 @@ Before opening a PR, keep these project invariants in mind (see
   negative control.
 - **Zero `unsafe` in `Sources/`:** the runtime, `CapnpValues` and the generator's targets
   build with `-strict-memory-safety -warnings-as-errors`.
-- **Single Embedded-clean generated API:** no `Foundation`, existential dispatch, or
-  mutable message storage in `CapnpRuntime` or generated readers.
+- **One Embedded-clean API for the runtime, readers and builders:** no `Foundation`,
+  existential dispatch, or mutable message storage in `CapnpRuntime` or generated readers and
+  builders. Owned value types (`CapnpValues`, `X.capnp.values.swift`) are a separate, opt-in
+  layer that allocates, and never part of a `-no-allocations` build.
 - **Scope:** the library reads and builds messages, synchronously, and its views are
   non-`Sendable` (`~Sendable`). Builders follow the readers' rules: caller-provided storage,
   no allocation, no traps. RPC, multi-segment output and orphans are out of scope today.

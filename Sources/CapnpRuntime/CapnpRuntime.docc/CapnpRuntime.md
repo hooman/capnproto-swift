@@ -21,7 +21,8 @@ message. Check ``Arena/error`` after you've read what you need.
 
 Generated builders and ``MessageBuilder`` write every field type readers support into
 caller storage, with the same allocation-free, compiler-checked model:
-<doc:BuildingMessages>. RPC is out of scope. The
+<doc:BuildingMessages>. Owned value types, generated on request, copy messages into plain
+`Sendable` Swift values: <doc:OwnedValues>. RPC is out of scope. The
 [package README](https://github.com/hooman/capnproto-swift#readme) has the current status.
 
 ## Topics
@@ -31,6 +32,7 @@ caller storage, with the same allocation-free, compiler-checked model:
 - <doc:WhyCapnProto>
 - <doc:GettingStarted>
 - <doc:BuildingMessages>
+- <doc:OwnedValues>
 - ``Arena``
 - ``Packed``
 

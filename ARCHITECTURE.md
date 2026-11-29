@@ -218,6 +218,44 @@ parent struct layout. The same generated code imports the runtime on host and Em
 builds. There is no Foundation, reflection, existential dispatch, or mutable message
 storage in the runtime or generated output.
 
+## Owned value types
+
+Owned value types (D-19) are a second generated layer that allocates, so they never share a
+`-no-allocations` unit with the runtime, readers or builders (INVARIANT 8). capnp passes
+plugins no arguments, so the executable's name selects the output: `capnpc-swift` and
+`capnpc-swift-values` are two thin executables over one `CapnpcSwiftCore` target, and the
+second also writes `X.capnp.values.swift` (`ValuesGenerator.swift`). Its readers and builders
+are byte-identical to the first's, and `ci/check-readers.py` checks that, and that
+`capnpc-swift` never writes a values file. `CapnpValuesPlugin` is `CapnpGeneratorPlugin` with
+the tool and outputs changed; plugins can't share code, so `ci/check-values-plugin.py` checks
+the copy exactly. The support module, `CapnpValues`, holds `CapnpBox`, `CapnpWireEquatable` and
+the list helpers; `CapnpRuntime` gains only `Error` conformances, `StructReader._capnpReport`,
+`EnumListBuilder._capnpSetRaw`, and the generated builders' `_capnpSetRaw_<field>` and
+`_capnpSetWhich`.
+
+Each struct becomes a struct with the schema name and stored properties; a group becomes a
+nested struct, a named union an enum, and an unnamed union a nested `Which` enum with
+`.unknown(UInt16)`. Swift rejects a struct that contains itself, so a struct field whose type is
+in the same reference cycle (Tarjan's algorithm over struct fields, union members and groups) is
+boxed: a `CapnpBox`, an indirect enum, behind a computed property, or an `indirect` union case.
+Lists need no box. Generated readers can't see null, but `_capnpStructReader` and
+`PointerReader.isNull` can, so struct fields decode as `nil` exactly when null. Enum fields store
+the raw ordinal, and the generated builders' raw setters write it back, so a newer schema's
+enumerants and union members survive. Equality and hashing are generated through
+`CapnpWireEquatable`: text by UTF-8 bytes and floats by bit pattern, through arrays, optionals
+and boxes, so equal values encode the same content, and no Unicode tables are linked.
+
+Decoding and encoding count levels as the builder does (a struct field is a level, a list one
+more) and stop at 64. Past it, decoding records `.nestingLimit` on the arena through
+`_capnpReport`, whatever `ReaderOptions.nestingLimit` allows, and encoding stops recursing once
+the builder has refused. This matters beyond the wire: Swift releases, compares and hashes a
+recursive value recursively, and releasing a boxed chain of 3,000 to 6,000 levels (1,000 to
+3,000 through arrays) overflowed a 512 KiB thread's stack when measured, so a hostile message must not be able to
+decode into one. `capnpMessage()` builds into a 256-byte guess and retries once at
+`requiredByteCount`. The oracle: every oracle message of four fixtures decodes and re-encodes
+canonical-equal to the C++ encoding, with every unreached word zero; values run on Wasm,
+full and Embedded, byte-identical to the host.
+
 ## Validation boundaries
 
 Host tests (96 tests, 97.5% `CapnpRuntime` line coverage on 6.4.2) cover scalar decoding, framing,

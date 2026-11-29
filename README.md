@@ -34,7 +34,7 @@ or Xcode's Product ▸ Build Documentation.
 | WebAssembly / WASI | ✅ Full and Embedded Swift run every oracle message (aligned, unaligned and packed) and the 32-bit edge checks under WasmKit |
 | Static Linux (musl) | 🟡 Verified locally on 6.4.2 (`aarch64` native, `x86_64` under Rosetta); not yet on native `x86_64` hardware |
 | Embedded builds with full debug info (`-g`) | 🟡 Swift 6.4.0–6.4.2 need `-gline-tables-only`; fixed on `main` (see *Embedded debug info*) |
-| Writing messages (builders) | ✅ Since `0.4.0`: generated builders for every field type readers support, rebuilding all 9 C++ oracle messages byte-equivalently (see *Build a message*), and run on an ESP32-C6. On `main`, unreleased: packed output (`Packed.pack`), byte-identical to `capnp encode --packed`, and copying from a reader, byte-identical to C++'s `setRoot(reader)` |
+| Writing messages (builders) | ✅ Since `0.4.0`: generated builders for every field type readers support, rebuilding all 9 C++ oracle messages byte-equivalently (see *Build a message*), and run on an ESP32-C6. On `main`, unreleased: packed output (`Packed.pack`), byte-identical to `capnp encode --packed`, copying from a reader, byte-identical to C++'s `setRoot(reader)`, and owned value types (see *Owned value types*) |
 | RPC / capabilities | ⬜ Out of scope |
 | Tagged release | ✅ `0.4.0`, see [CHANGELOG.md](CHANGELOG.md) |
 
@@ -335,6 +335,79 @@ func bump(_ received: [UInt8], into storage: inout InlineArray<64, UInt64>) -> I
 - **Lifetimes.** A reader over the builder's own `framedBytes` can't be copied into that
   builder: the compiler rejects it.
 
+## Owned value types
+
+*Unreleased, on `main`.* Readers and builders are views: they can't be stored, returned or
+sent to another task. Owned value types can. `capnpc-swift-values` generates, beside each
+schema's readers and builders, `schema.capnp.values.swift`: a plain `Sendable`, `Hashable`
+struct per schema struct, named as in the schema (`Example`, beside `ExampleReader` and
+`ExampleBuilder`), which decodes from a message and encodes back. These types allocate, so
+they are opt-in and never part of an Embedded `-no-allocations` build.
+
+```swift
+.executableTarget(
+    name: "Service",
+    dependencies: [
+        .product(name: "CapnpRuntime", package: "capnproto-swift"),
+        .product(name: "CapnpValues", package: "capnproto-swift"),
+    ],
+    swiftSettings: [.enableExperimentalFeature("Lifetimes")],
+    plugins: [.plugin(name: "CapnpValuesPlugin", package: "capnproto-swift")]
+)
+```
+
+`CapnpValuesPlugin` generates readers, builders and values; use `CapnpGeneratorPlugin` in
+firmware targets, as before. Without SwiftPM, `capnp compile -o swift-values` runs
+`capnpc-swift-values` (put it on `PATH`).
+
+```swift
+typealias Schema = Capnp_9eb32e19f86f3a01
+
+actor Inbox {
+    var examples: [Schema.Example] = []
+    func store(_ example: Schema.Example) { examples.append(example) }
+}
+
+func receive(_ bytes: [UInt8], into inbox: Inbox) async throws -> [UInt8] {
+    var example = try Schema.Example(capnp: bytes.span.bytes)  // throws ReadError
+    await inbox.store(example)  // Sendable: crosses to the actor
+    example.u32 += 1
+    example.children.append(Schema.Example.Child())
+    return try example.capnpMessage()  // throws BuildError
+}
+```
+
+- **Fields.** Scalars start at the schema default. Text is `String`, data `[UInt8]`, lists
+  arrays, and a `List(Void)` its count. Struct fields are optional, and `nil` is null. An
+  unnamed union is `which`, an enum with a case per member; a named union is an enum, and a
+  group a nested struct, each named for its field.
+- **Empty is null.** Empty text, data and lists are written as null. A value survives a round
+  trip exactly; a message whose text is non-null but empty comes back null, which Swift
+  readers can't tell apart anyway.
+- **Equality is the wire's.** Two values are equal exactly when they encode the same content:
+  text compares by UTF-8 bytes (Swift's `String ==` calls composed and decomposed `é` equal,
+  but their bytes differ), and floats by bit pattern (`NaN` equals itself). Comparing two
+  `String` fields directly still uses `String` rules.
+- **Newer schemas.** An enum field keeps its raw ordinal (`_capnpRaw_foo`) under the typed
+  view (`foo`), and an unknown union member decodes as `.unknown(discriminant)` and encodes
+  back as it. Fields a newer schema added are dropped: to forward a message unchanged, copy
+  it with `setRoot(reader)` instead.
+- **Depth.** Decoding stops at 64 levels and throws `.nestingLimit`, even if
+  `ReaderOptions.nestingLimit` allows more: releasing, comparing or hashing a value recurses,
+  and a hostile message must not be able to build one deep enough to overflow the stack
+  (measured on a 512 KiB thread: past 1,000 to 3,000 levels of lists, or 3,000 to 6,000 of
+  struct fields). Encoding a
+  value deeper than 64 levels throws `.nestingLimit` too. Values a program builds itself can
+  be deeper; keep those built from untrusted input shallow.
+- **Cost.** Decoding the populated oracle message into a value costs about 1.8x reading the
+  same fields in place (1.6 µs against 0.9 µs on an M1 Pro).
+- **Embedded.** The values compile Embedded with allocation allowed, for armv7em and riscv32,
+  and need only an allocator and `arc4random_buf`, no Unicode tables; they run on Embedded
+  Wasm. The readers, builders and runtime stay allocation-free.
+
+`init(_ reader:)` and `build(into:)` also convert from a view and into a builder inside a
+larger read or build; like the views, they leave errors on the arena or message to check.
+
 ## Supported scope
 
 - Standard framing, unpacked or packed (`Packed.unpackFrame`, and on `main` `Packed.pack`, into caller storage),
@@ -365,7 +438,7 @@ The generator diagnoses, in the files it generates:
 
 An unused interface in an imported file doesn't block generation.
 
-Not provided yet: multi-segment output, RPC, a streaming
+Not provided yet: multi-segment output, `Codable` for owned values, RPC, a streaming
 packed decoder or encoder, a public async API, or a
 `Sendable` arena. Apple targets require OS 27 (macOS, iOS, watchOS, tvOS, visionOS), where
 SE-0525's safe `RawSpan` loads are available; non-Apple targets have no OS gate.

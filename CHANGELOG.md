@@ -27,6 +27,19 @@ Releases are cut by the `release` workflow, which requires an entry here headed
   `.outOfSpace` from a fresh `Arena`. A hostile source cannot make it trap.
 - `BuildError.invalidSource`: a copy's source arena had or got an error, or the source holds
   a capability.
+- Owned value types (D-19): `capnpc-swift-values` (`capnp compile -o swift-values`) and the
+  `CapnpValuesPlugin` also generate `X.capnp.values.swift`, a `Sendable`, `Hashable` struct per
+  schema struct with the schema's name, which can be stored, returned and sent to other tasks
+  and actors. `init(capnp:options:) throws(ReadError)` decodes a message and `capnpMessage()
+  throws(BuildError)` encodes one; `init(_:)` and `build(into:)` convert from a reader and
+  into a builder. Equality compares text by UTF-8 bytes and floats by bit pattern, so equal
+  values encode the same content. Unknown enumerants and union members survive a round
+  trip. Decoding stops at 64 levels and throws `.nestingLimit`, whatever `ReaderOptions`
+  allows. A new `CapnpValues` product supports them; it allocates, and the runtime, readers
+  and builders stay allocation-free.
+- `ReadError` and `BuildError` conform to `Error` (and so `Sendable`).
+- Generated builders gain `_capnpSetRaw_<field>(_:)` for enum fields and `_capnpSetWhich(_:)`
+  for unions, and `EnumListBuilder` gains `_capnpSetRaw(_:at:)`, for owned value types.
 
 ### Changed
 
@@ -37,6 +50,10 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 - **Breaking:** a schema with a field named `setFoo` beside a struct or list field `foo` is
   now rejected as a duplicate generated builder member, since `foo` gets a `setFoo(_:)` copy
   setter. It compiled under 0.4.0.
+- **Breaking**, only for code that declared it: a conformance of `ReadError` or `BuildError`
+  to `Error` in your own module is now redundant, which Swift reports.
+- The generator's code moved to a `CapnpcSwiftCore` target that `capnpc-swift` and
+  `capnpc-swift-values` share; `capnpc-swift`'s output is unchanged.
 - Generated readers gain one line, the `_capnpStructReader` accessor; the typed list readers
   gain `_capnpListReader`.
 
