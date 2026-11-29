@@ -2,7 +2,7 @@
 # Release preconditions that release.yml's validate job runs before anything is tagged, kept
 # here so they run locally too (RELEASING.md):
 #
-# 1. `capnpc-swift --version` prints the version being released (Sources/capnpc-swift/main.swift).
+# 1. `capnpc-swift --version` prints the version being released (Sources/CapnpcSwiftCore/Driver.swift).
 # 2. Docs before release: README.md, CHANGELOG.md and the DocC catalog have each changed since
 #    the previous tag. A release that truly needs no README or DocC change says so with a line
 #    `Docs: unchanged` (and why) in its CHANGELOG entry; the CHANGELOG itself must change.
@@ -14,8 +14,8 @@ cd "$(dirname "$0")/.."
 previous="${1:-$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)}"
 fail=0
 
-if ! grep -qF "print(\"capnpc-swift $VERSION\")" Sources/capnpc-swift/main.swift; then
-    echo "::error::capnpc-swift --version does not print $VERSION (Sources/capnpc-swift/main.swift)"
+if ! grep -qF "let capnpcSwiftVersion = \"$VERSION\"" Sources/CapnpcSwiftCore/Driver.swift; then
+    echo "::error::capnpc-swift --version does not print $VERSION (Sources/CapnpcSwiftCore/Driver.swift)"
     fail=1
 fi
 

@@ -1050,8 +1050,25 @@ expected_newer = run([capnp, 'encode', fixture / 'values-newer.capnp', 'Node'],
                      data=b'(name = "n", kind = c, kinds = [a, c], extra = 0)')
 assert canonical(newer_out, 'values-newer.capnp', 'Node') == canonical(expected_newer, 'values-newer.capnp', 'Node'), \
     'unknown enumerants and the unknown union member must keep their raw values'
+# Owned types take bare schema names, so names the values file uses unqualified are diagnosed
+# there (readers and builders, with their suffixes, are unaffected), as are members that would
+# collide with generated ones.
+value_rejects = {
+    'value-shadow-string': ('struct String { x @0 :UInt8; }', r'would shadow'),
+    'value-shadow-group': ('struct S { hasher :group { x @0 :UInt8; } }', r'would shadow'),
+    'value-which-field': ('struct S { which @0 :UInt8; union { a @1 :Void; b @2 :Void; } }', r'collides'),
+    'value-unknown-member': ('struct S { union { unknown @0 :Void; b @1 :Void; } }', r'collides'),
+    'value-hash-field': ('struct S { hashValue @0 :UInt8; }', r'collides'),
+}
+for name, (schema, reject) in value_rejects.items():
+    path = work / f'{name}.capnp'
+    path.write_text('@0xbedead1234567893;\n' + schema + '\n')
+    run([capnp, 'compile', '-o', values_plugin, path.name], reject=rf'capnpc-swift:.*{reject}')
+    run([capnp, 'compile', '-o', plugin, path.name])  # readers and builders are fine
+    assert not Path(str(path) + '.values.swift').exists()
 print(f'PASS: owned value types ({len(round_trips)} C++ round trips canonical-equal, empty text comes back null, '
-      f'unknown content kept, equality and depth keys, decode depth capped at 64; capnpc-swift emits no values)',
+      f'unknown content kept, equality and depth keys, decode depth capped at 64; capnpc-swift emits no values; '
+      f'{len(value_rejects)} diagnosed)',
       flush=True)
 
 if not args.host_only:

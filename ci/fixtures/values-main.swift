@@ -163,7 +163,8 @@ func keys() throws {
     tree.edges = [edge]
     tree.which = .child(leaf)
     let treeBytes = try tree.capnpMessage()
-    precondition(try V.Node(capnp: treeBytes.span.bytes) == tree)
+    let treeBack = try V.Node(capnp: treeBytes.span.bytes)
+    precondition(treeBack == tree)
     checks += 1
 
     // Depth: builders.capnp's Root holds a Child chain. 63 Child levels under the root are 64
@@ -185,7 +186,8 @@ func keys() throws {
     }
     let deep = chain(63)
     let deepBytes = try deep.capnpMessage()
-    precondition(try B.Root(capnp: deepBytes.span.bytes) == deep)
+    let deepBack = try B.Root(capnp: deepBytes.span.bytes)
+    precondition(deepBack == deep)
     do {
         _ = try chain(64).capnpMessage()
         preconditionFailure("65 levels must not encode")

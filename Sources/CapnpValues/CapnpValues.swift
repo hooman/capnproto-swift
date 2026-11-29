@@ -144,3 +144,53 @@ public func _capnpBytes(_ data: DataReader) -> [UInt8] {
     }
     return copy
 }
+
+// Decoding helpers for generated code: copy a list view's elements into an array.
+
+/// The elements of a primitive list.
+public func _capnpArray<Element: CapnpPrimitive>(_ list: PrimitiveList<Element>) -> [Element] {
+    var array: [Element] = []
+    array.reserveCapacity(list.count)
+    var index = 0
+    while index < list.count {
+        array.append(list[index])
+        index += 1
+    }
+    return array
+}
+
+/// The raw ordinals of an enum list, known to this schema or not.
+public func _capnpRawArray<Element: CapnpEnum>(_ list: EnumList<Element>) -> [UInt16] {
+    var array: [UInt16] = []
+    array.reserveCapacity(list.count)
+    var index = 0
+    while index < list.count {
+        array.append(list.raw(at: index))
+        index += 1
+    }
+    return array
+}
+
+/// The texts of a text list.
+public func _capnpTexts(_ list: CapnpList<TextReader>) -> [String] {
+    _capnpMap(list) { String(copying: $0.utf8) }
+}
+
+/// The bytes of each element of a data list.
+public func _capnpBlobs(_ list: CapnpList<DataReader>) -> [[UInt8]] {
+    _capnpMap(list) { _capnpBytes($0) }
+}
+
+/// Each element of a list of structs or lists, transformed.
+public func _capnpMap<Element: CapnpListElement & ~Escapable, Value>(
+    _ list: CapnpList<Element>, _ transform: (Element) -> Value
+) -> [Value] {
+    var array: [Value] = []
+    array.reserveCapacity(list.count)
+    var index = 0
+    while index < list.count {
+        array.append(transform(list[index]))
+        index += 1
+    }
+    return array
+}

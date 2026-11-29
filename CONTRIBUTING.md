@@ -20,7 +20,7 @@ Before opening a PR, keep these project invariants in mind (see
 - **Zero heap allocations in `CapnpRuntime`:** all runtime changes must pass Embedded
   compilation under `-no-allocations`, the allocator symbol audit, and the allocating
   negative control.
-- **Zero `unsafe` in `Sources/CapnpRuntime/` and `Sources/capnpc-swift/`:** both targets
+- **Zero `unsafe` in `Sources/`:** the runtime, `CapnpValues` and the generator's targets
   build with `-strict-memory-safety -warnings-as-errors`.
 - **Single Embedded-clean generated API:** no `Foundation`, existential dispatch, or
   mutable message storage in `CapnpRuntime` or generated readers.
