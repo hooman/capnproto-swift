@@ -10,6 +10,8 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-28
+
 Packing, copying and owned values: builders can pack their output and deep-copy from any
 reader, still without allocating, and the new, opt-in `capnpc-swift-values` generates owned
 `Sendable`, `Hashable` value types that can be stored, compared and sent to another task.
