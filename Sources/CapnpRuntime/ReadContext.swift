@@ -43,8 +43,8 @@ struct Frame {
     }
 }
 
-struct ReadContext: ~Escapable, ~Sendable {
-    let bytes: RawSpan
+@usableFromInline struct ReadContext: ~Escapable, ~Sendable {
+    @usableFromInline let bytes: RawSpan
     let state: Ref<ReadState>
     let frame: Frame
     let baseID: UInt32
@@ -57,7 +57,7 @@ struct ReadContext: ~Escapable, ~Sendable {
         self.baseID = baseID
     }
 
-    func report(_ error: ReadError) {
+    @usableFromInline func report(_ error: ReadError) {
         state.value.report(error)
     }
 

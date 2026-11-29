@@ -10,6 +10,19 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 ## [Unreleased]
 
+### Changed
+
+- Faster in a client's release build: the generic reader, builder and owned-value paths
+  are `@inlinable`, so they specialize across the module boundary instead of running through
+  protocol witnesses and runtime generic metadata. On an M1 Pro, owned-value decode of the
+  populated oracle message went from 2.5 µs to 1.1 µs, encode from 1.2 µs to 0.42 µs, and a
+  reader pass over every field from 0.76 µs to 0.59 µs. No API change. Embedded images are
+  unchanged or slightly smaller (the Cortex-M4 firmware link, 13,794 to 13,610 bytes of
+  flash), and the ESP32-C6 run is unchanged.
+- `capnpMessage()` encodes in one pass: the generated code computes the exact size from the
+  value first, instead of building into a 256-byte guess and again at the size that taught
+  it, and returns the storage without copying.
+
 ## [0.5.0] - 2026-11-28
 
 Packing, copying and owned values: builders can pack their output and deep-copy from any

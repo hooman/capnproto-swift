@@ -72,6 +72,15 @@ accessor and conforms to SE-0516 `Iterable`. `TextReader` requires a byte-list e
 NUL termination, and valid UTF-8 checked once through `UTF8Span(validating:)`, exposing
 `utf8: UTF8Span` (`borrow`), `bytes: Span<UInt8>`, and `Iterable`.
 
+Generic code that generated code calls is `@inlinable`, and the internals it reaches are
+`@usableFromInline` (still internal to source): the `CapnpPrimitive` conformances, the
+`data`/`setData` field accessors, the generic list readers and builders, `initRoot` and
+`initList`, and `CapnpValues`' decode and equality helpers. Embedded builds specialize across
+modules anyway, but a host release build doesn't, and without this a client's every field
+access ran through protocol witnesses and runtime generic metadata (owned decode was twice as
+slow). A new generic entry point on these paths should be `@inlinable` too; a non-generic
+internal it calls can stay an ordinary call.
+
 ## Limits and failure semantics
 
 Non-null pointer traversal consumes nesting depth. Reading a list’s struct element

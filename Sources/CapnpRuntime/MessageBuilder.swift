@@ -63,20 +63,20 @@ func builderCapacity(byteCount: Int) -> Int {
 }
 
 /// Allocation state shared by a `MessageBuilder` and its views.
-struct BuildState: ~Copyable {
+@usableFromInline struct BuildState: ~Copyable {
     /// Usable storage bytes, from `builderCapacity(byteCount:)`.
     let capacity: Int
     /// Bytes handed out so far, header included.
     var used: Int
     /// Bytes a successful build needs, still counted after a failure; saturating.
     var required: Int
-    var error: BuildError
+    @usableFromInline var error: BuildError
 
     /// The most storage any builder can use at this `Int` width: 4 GiB, or 268,435,448
     /// bytes on 32-bit. Computed, so no global needs lazy initialization.
     static var maxCapacity: Int { builderCapacity(byteCount: .max) }
 
-    mutating func fail(_ failure: BuildError) {
+    @usableFromInline mutating func fail(_ failure: BuildError) {
         if error == .none { error = failure }
     }
 
@@ -113,14 +113,23 @@ struct BuildState: ~Copyable {
 
 /// Where a struct view's sections are. `start < 0` marks a view with no storage, handed out
 /// after a failure: it still knows its sizes, so its children are counted and checked.
-struct StructLayout {
-    let start: Int
-    let dataWords: Int
+@usableFromInline struct StructLayout {
+    @usableFromInline let start: Int
+    @usableFromInline let dataWords: Int
     let pointerCount: Int
-    let depth: Int
+    @usableFromInline let depth: Int
 
-    var live: Bool { start >= 0 }
+    @usableFromInline var live: Bool { start >= 0 }
     var pointerStart: Int { start + dataWords * 8 }
+
+    // Explicit, so inlinable builder code can construct one; a memberwise one can't be
+    // @usableFromInline.
+    @usableFromInline init(start: Int, dataWords: Int, pointerCount: Int, depth: Int) {
+        self.start = start
+        self.dataWords = dataWords
+        self.pointerCount = pointerCount
+        self.depth = depth
+    }
 
     static func phantom(dataWords: Int, pointerCount: Int, depth: Int) -> StructLayout {
         StructLayout(start: -1, dataWords: dataWords, pointerCount: pointerCount, depth: depth)
@@ -196,12 +205,12 @@ public struct MessageBuilder: ~Copyable, ~Escapable, ~Sendable {
 /// While a view returned by ``initStruct(at:dataWords:pointerCount:)`` is alive, this view
 /// cannot be used: the compiler rejects it. Build children one after another.
 public struct StructBuilder: ~Copyable, ~Escapable, ~Sendable {
-    var segment: MutableRawSpan
-    var state: MutableRef<BuildState>
-    let layout: StructLayout
+    @usableFromInline var segment: MutableRawSpan
+    @usableFromInline var state: MutableRef<BuildState>
+    @usableFromInline let layout: StructLayout
 
     @_lifetime(copy segment, copy state)
-    init(
+    @usableFromInline init(
         segment: consuming MutableRawSpan, state: consuming MutableRef<BuildState>,
         layout: StructLayout
     ) {
@@ -211,7 +220,7 @@ public struct StructBuilder: ~Copyable, ~Escapable, ~Sendable {
     }
 
     /// Whether a `T` at `offset` (in units of `T`; bits for `Bool`) lies in the data section.
-    private func fieldFits<T: CapnpPrimitive>(_: T.Type, at offset: Int) -> Bool {
+    @inlinable func fieldFits<T: CapnpPrimitive>(_: T.Type, at offset: Int) -> Bool {
         let width = T.sizeInBits
         let bits = layout.dataWords * 64
         return offset >= 0 && bits >= width && offset <= (bits - width) / width
@@ -221,7 +230,7 @@ public struct StructBuilder: ~Copyable, ~Escapable, ~Sendable {
     /// data section, or a view without storage after a failure, reads `value` and records no
     /// error, as a reader does for a field an older writer did not have (``setData(_:at:default:)``
     /// records `.invalidLayout` for the same offset).
-    public func data<T: CapnpPrimitive>(at offset: Int, default value: T) -> T {
+    @inlinable public func data<T: CapnpPrimitive>(at offset: Int, default value: T) -> T {
         guard layout.live, fieldFits(T.self, at: offset) else { return value }
         // The bit offset fits an `Int`: storage is under `Int.max / 8` bytes (builderCapacity).
         return T.loadUnmasked(
@@ -230,7 +239,9 @@ public struct StructBuilder: ~Copyable, ~Escapable, ~Sendable {
     }
 
     /// Write a scalar at `offset` (in units of `T`; bits for `Bool`), stored XOR `default`.
-    public mutating func setData<T: CapnpPrimitive>(_ value: T, at offset: Int, default d: T) {
+    @inlinable public mutating func setData<T: CapnpPrimitive>(
+        _ value: T, at offset: Int, default d: T
+    ) {
         guard fieldFits(T.self, at: offset) else {
             state.value.fail(.invalidLayout)
             return
@@ -277,7 +288,7 @@ public struct StructBuilder: ~Copyable, ~Escapable, ~Sendable {
 }
 
 /// Wire writing shared by the builder views.
-enum Builder {
+@usableFromInline enum Builder {
     /// Validate, allocate and link a struct of the given size at pointer `slot` (a storage
     /// offset, or -1 for a view without storage), and return its layout.
     static func linkStruct(
@@ -389,7 +400,7 @@ extension MessageBuilder {
     /// Initialize the root as a generated struct builder, for example
     /// `message.initRoot(Capnp_….PersonBuilder.self)`.
     @_lifetime(&self)
-    public mutating func initRoot<Root: CapnpStructBuilder & ~Copyable & ~Escapable>(
+    @inlinable public mutating func initRoot<Root: CapnpStructBuilder & ~Copyable & ~Escapable>(
         _: Root.Type
     ) -> Root {
         Root(initRoot(dataWords: Root._capnpDataWords, pointerCount: Root._capnpPointerCount))

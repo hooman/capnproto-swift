@@ -14,10 +14,10 @@ let maxListCount = (1 << 29) - 1
 /// each typed builder checks the shape it is given (`ListBuilder.checked(_:)`).
 public struct ListShape {
     let elementSize: ElementSize
-    let dataWords: Int
-    let pointerCount: Int
+    @usableFromInline let dataWords: Int
+    @usableFromInline let pointerCount: Int
 
-    init(_ elementSize: ElementSize, dataWords: Int = 0, pointerCount: Int = 0) {
+    @usableFromInline init(_ elementSize: ElementSize, dataWords: Int = 0, pointerCount: Int = 0) {
         self.elementSize = elementSize
         self.dataWords = dataWords
         self.pointerCount = pointerCount
@@ -45,15 +45,15 @@ public protocol CapnpListBuilder: ~Copyable, ~Escapable {
 /// failure: writes to it are no-ops. Once its count and shape were valid, it keeps its count,
 /// so a caller that loops over `count` still has every element's subtree counted, and
 /// `requiredByteCount` stays the exact size to retry with.
-struct ListLayout {
+@usableFromInline struct ListLayout {
     /// Storage offset of the first element (after the tag word, for inline composite).
-    let start: Int
-    let count: Int
-    let shape: ListShape
-    let depth: Int
+    @usableFromInline let start: Int
+    @usableFromInline let count: Int
+    @usableFromInline let shape: ListShape
+    @usableFromInline let depth: Int
 
-    var live: Bool { start >= 0 }
-    var compositeWords: Int { shape.dataWords + shape.pointerCount }
+    @usableFromInline var live: Bool { start >= 0 }
+    @usableFromInline var compositeWords: Int { shape.dataWords + shape.pointerCount }
 
     static func phantom(_ shape: ListShape, depth: Int, count: Int = 0) -> ListLayout {
         ListLayout(start: -1, count: count, shape: shape, depth: depth)
@@ -72,12 +72,12 @@ struct ListLayout {
 ///   the build ran out of space. It is 0 only when that count, or the list's shape, was
 ///   invalid.
 public struct ListBuilder: ~Copyable, ~Escapable, ~Sendable {
-    var segment: MutableRawSpan
-    var state: MutableRef<BuildState>
-    let layout: ListLayout
+    @usableFromInline var segment: MutableRawSpan
+    @usableFromInline var state: MutableRef<BuildState>
+    @usableFromInline let layout: ListLayout
 
     @_lifetime(copy segment, copy state)
-    init(
+    @usableFromInline init(
         segment: consuming MutableRawSpan, state: consuming MutableRef<BuildState>,
         layout: ListLayout
     ) {
@@ -91,7 +91,7 @@ public struct ListBuilder: ~Copyable, ~Escapable, ~Sendable {
 
     /// Whether element `index` can be written: it is in range, the list has storage and no
     /// failure happened. An index out of range also records `.invalidLayout`.
-    mutating func check(_ index: Int) -> Bool {
+    @usableFromInline mutating func check(_ index: Int) -> Bool {
         guard index >= 0, index < layout.count else {
             state.value.fail(.invalidLayout)
             return false
@@ -99,7 +99,7 @@ public struct ListBuilder: ~Copyable, ~Escapable, ~Sendable {
         return layout.live && state.value.error == .none
     }
 
-    func primitive<T: CapnpPrimitive>(at index: Int) -> T {
+    @inlinable func primitive<T: CapnpPrimitive>(at index: Int) -> T {
         guard layout.live, index >= 0, index < layout.count else { return T.zero }
         // The bit offset fits an `Int`: storage is under `Int.max / 8` bytes (builderCapacity).
         return T.loadUnmasked(
@@ -107,7 +107,7 @@ public struct ListBuilder: ~Copyable, ~Escapable, ~Sendable {
             default: T.zero)
     }
 
-    mutating func setPrimitive<T: CapnpPrimitive>(_ value: T, at index: Int) {
+    @inlinable mutating func setPrimitive<T: CapnpPrimitive>(_ value: T, at index: Int) {
         guard check(index) else { return }
         // The bit offset fits an `Int`, as in `primitive(at:)`.
         T.storeMasked(
@@ -116,7 +116,7 @@ public struct ListBuilder: ~Copyable, ~Escapable, ~Sendable {
     }
 
     /// The pointer slot of element `index` of a pointer list, or -1.
-    mutating func slot(_ index: Int) -> Int {
+    @usableFromInline mutating func slot(_ index: Int) -> Int {
         check(index) ? layout.start + index * 8 : -1
     }
 
@@ -124,7 +124,7 @@ public struct ListBuilder: ~Copyable, ~Escapable, ~Sendable {
     /// a hand-written `CapnpListBuilder` can declare one shape and wrap the list in the
     /// typed builder of another, whose accessors would then index past the list's storage.
     @_lifetime(copy self)
-    consuming func checked(_ shape: ListShape) -> ListBuilder {
+    @usableFromInline consuming func checked(_ shape: ListShape) -> ListBuilder {
         guard !layout.shape.matches(shape) else { return self }
         state.value.fail(.invalidLayout)
         return ListBuilder(
@@ -138,17 +138,19 @@ public struct ListBuilder: ~Copyable, ~Escapable, ~Sendable {
 public struct PrimitiveListBuilder<Element: CapnpPrimitive>: ~Copyable, ~Escapable, ~Sendable,
     CapnpListBuilder
 {
-    var list: ListBuilder
-    public static var _capnpListShape: ListShape { ListShape(Element.listElementSize) }
+    @usableFromInline var list: ListBuilder
+    @inlinable public static var _capnpListShape: ListShape { ListShape(Element.listElementSize) }
     @_lifetime(copy list)
-    public init(_ list: consuming ListBuilder) { self.list = list.checked(Self._capnpListShape) }
+    @inlinable public init(_ list: consuming ListBuilder) {
+        self.list = list.checked(Self._capnpListShape)
+    }
 
     /// The number of elements; see ``ListBuilder`` for its value after a failure.
-    public var count: Int { list.count }
+    @inlinable public var count: Int { list.count }
     /// Element `index`, or zero; see ``ListBuilder`` for the contract.
-    public func element(at index: Int) -> Element { list.primitive(at: index) }
+    @inlinable public func element(at index: Int) -> Element { list.primitive(at: index) }
     /// Write element `index`; see ``ListBuilder`` for the contract.
-    public mutating func setElement(_ value: Element, at index: Int) {
+    @inlinable public mutating func setElement(_ value: Element, at index: Int) {
         list.setPrimitive(value, at: index)
     }
 }
@@ -157,24 +159,26 @@ public struct PrimitiveListBuilder<Element: CapnpPrimitive>: ~Copyable, ~Escapab
 public struct EnumListBuilder<Element: CapnpEnum>: ~Copyable, ~Escapable, ~Sendable,
     CapnpListBuilder
 {
-    var list: ListBuilder
-    public static var _capnpListShape: ListShape { ListShape(.twoBytes) }
+    @usableFromInline var list: ListBuilder
+    @inlinable public static var _capnpListShape: ListShape { ListShape(.twoBytes) }
     @_lifetime(copy list)
-    public init(_ list: consuming ListBuilder) { self.list = list.checked(Self._capnpListShape) }
+    @inlinable public init(_ list: consuming ListBuilder) {
+        self.list = list.checked(Self._capnpListShape)
+    }
 
     /// The number of elements; see ``ListBuilder`` for its value after a failure.
-    public var count: Int { list.count }
+    @inlinable public var count: Int { list.count }
     /// The element, or nil for an ordinal unknown to this schema version.
-    public func element(at index: Int) -> Element? {
+    @inlinable public func element(at index: Int) -> Element? {
         Element(rawValue: list.primitive(at: index) as UInt16)
     }
     /// Write element `index`; see ``ListBuilder`` for the contract.
-    public mutating func setElement(_ value: Element, at index: Int) {
+    @inlinable public mutating func setElement(_ value: Element, at index: Int) {
         list.setPrimitive(value.rawValue, at: index)
     }
     /// Write element `index` as a raw ordinal, which may be unknown to this schema version.
     /// For generated owned value types, which keep enumerants from a newer schema.
-    public mutating func _capnpSetRaw(_ raw: UInt16, at index: Int) {
+    @inlinable public mutating func _capnpSetRaw(_ raw: UInt16, at index: Int) {
         list.setPrimitive(raw, at: index)
     }
 }
@@ -231,22 +235,24 @@ public struct DataListBuilder: ~Copyable, ~Escapable, ~Sendable, CapnpListBuilde
 public struct StructListBuilder<Element: CapnpStructBuilder & ~Copyable & ~Escapable>: ~Copyable,
     ~Escapable, ~Sendable, CapnpListBuilder
 {
-    var list: ListBuilder
-    public static var _capnpListShape: ListShape {
+    @usableFromInline var list: ListBuilder
+    @inlinable public static var _capnpListShape: ListShape {
         ListShape(
             .inlineComposite, dataWords: Element._capnpDataWords,
             pointerCount: Element._capnpPointerCount)
     }
     @_lifetime(copy list)
-    public init(_ list: consuming ListBuilder) { self.list = list.checked(Self._capnpListShape) }
+    @inlinable public init(_ list: consuming ListBuilder) {
+        self.list = list.checked(Self._capnpListShape)
+    }
 
     /// The number of elements; see ``ListBuilder`` for its value after a failure.
-    public var count: Int { list.count }
+    @inlinable public var count: Int { list.count }
 
     /// An exclusive view of element `index`. Elements are allocated with the list and start
     /// zeroed, so there is nothing to initialize.
     @_lifetime(&self)
-    public mutating func element(at index: Int) -> Element {
+    @inlinable public mutating func element(at index: Int) -> Element {
         let layout = list.layout
         let live = list.check(index)
         let element = StructLayout(
@@ -264,18 +270,20 @@ public struct StructListBuilder<Element: CapnpStructBuilder & ~Copyable & ~Escap
 public struct ListListBuilder<Inner: CapnpListBuilder & ~Copyable & ~Escapable>: ~Copyable,
     ~Escapable, ~Sendable, CapnpListBuilder
 {
-    var list: ListBuilder
-    public static var _capnpListShape: ListShape { ListShape(.pointer) }
+    @usableFromInline var list: ListBuilder
+    @inlinable public static var _capnpListShape: ListShape { ListShape(.pointer) }
     @_lifetime(copy list)
-    public init(_ list: consuming ListBuilder) { self.list = list.checked(Self._capnpListShape) }
+    @inlinable public init(_ list: consuming ListBuilder) {
+        self.list = list.checked(Self._capnpListShape)
+    }
 
     /// The number of elements; see ``ListBuilder`` for its value after a failure.
-    public var count: Int { list.count }
+    @inlinable public var count: Int { list.count }
 
     /// Initialize element `index` as a list of `count` elements, zeroing any list already
     /// there, and return an exclusive view of it.
     @_lifetime(&self)
-    public mutating func initElement(at index: Int, count: Int) -> Inner {
+    @inlinable public mutating func initElement(at index: Int, count: Int) -> Inner {
         let slot = list.slot(index)
         let inner = Builder.linkList(
             in: &list.segment, state: &list.state.value, slot: slot, shape: Inner._capnpListShape,
@@ -291,7 +299,7 @@ public struct ListListBuilder<Inner: CapnpListBuilder & ~Copyable & ~Escapable>:
 
 extension StructBuilder {
     /// The storage offset of pointer `index`, or -1 (recording `.invalidLayout` if out of range).
-    mutating func pointerSlot(_ index: Int) -> Int {
+    @usableFromInline mutating func pointerSlot(_ index: Int) -> Int {
         guard index >= 0, index < layout.pointerCount else {
             state.value.fail(.invalidLayout)
             return -1
@@ -320,7 +328,7 @@ extension StructBuilder {
     /// Initialize a list of `count` elements at pointer `index`, zeroing any object already
     /// there, and return an exclusive typed view of it.
     @_lifetime(&self)
-    public mutating func initList<List: CapnpListBuilder & ~Copyable & ~Escapable>(
+    @inlinable public mutating func initList<List: CapnpListBuilder & ~Copyable & ~Escapable>(
         _: List.Type, at index: Int, count: Int
     ) -> List {
         let slot = pointerSlot(index)
@@ -353,7 +361,7 @@ extension BuildState {
 extension Builder {
     /// Validate, allocate and link a list of `count` elements of `shape` at pointer `slot`
     /// (-1 for a view without storage), and return its layout.
-    static func linkList(
+    @usableFromInline static func linkList(
         in span: inout MutableRawSpan, state: inout BuildState, slot: Int, shape: ListShape,
         count: Int, depth: Int
     ) -> ListLayout {
@@ -366,7 +374,10 @@ extension Builder {
             state.fail(.listTooLong)
             return phantom
         }
-        let composite = shape.elementSize == .inlineComposite
+        // Pattern-matched: `==` on a raw-value enum resolves to the generic RawRepresentable
+        // operator, which ran through witnesses here (2% of an encode).
+        let composite: Bool
+        if case .inlineComposite = shape.elementSize { composite = true } else { composite = false }
         // A hand-written CapnpStructBuilder can declare any sizes; the tag word holds 16 bits
         // each, and a negative size would shrink the allocation.
         guard

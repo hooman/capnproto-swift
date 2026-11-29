@@ -39,9 +39,9 @@ public protocol CapnpPrimitive {
 // MARK: - Integers
 
 extension CapnpPrimitive where Self: FixedWidthInteger & ConvertibleFromBytes {
-    public static var sizeInBits: Int { Self.bitWidth }
-    public static var zero: Self { 0 }
-    public static var listElementSize: ElementSize {
+    @inlinable public static var sizeInBits: Int { Self.bitWidth }
+    @inlinable public static var zero: Self { 0 }
+    @inlinable public static var listElementSize: ElementSize {
         switch Self.bitWidth {
         case 8: return .byte
         case 16: return .twoBytes
@@ -49,7 +49,9 @@ extension CapnpPrimitive where Self: FixedWidthInteger & ConvertibleFromBytes {
         default: return .eightBytes
         }
     }
-    public static func loadUnmasked(from span: RawSpan, atBitOffset bit: Int, default d: Self)
+    @inlinable public static func loadUnmasked(
+        from span: RawSpan, atBitOffset bit: Int, default d: Self
+    )
         -> Self
     {
         span.load(fromByteOffset: bit / 8, as: Self.self, .littleEndian) ^ d
@@ -57,7 +59,7 @@ extension CapnpPrimitive where Self: FixedWidthInteger & ConvertibleFromBytes {
 }
 
 extension CapnpPrimitive where Self: FixedWidthInteger & ConvertibleToBytes & BitwiseCopyable {
-    public static func storeMasked(
+    @inlinable public static func storeMasked(
         _ value: Self, into span: inout MutableRawSpan, atBitOffset bit: Int, default d: Self
     ) {
         span.storeBytes(of: value ^ d, toByteOffset: bit / 8, as: Self.self, .littleEndian)
@@ -76,16 +78,18 @@ extension Int64: CapnpPrimitive {}
 // MARK: - Floating point
 
 extension Float: CapnpPrimitive {
-    public static var sizeInBits: Int { 32 }
-    public static var zero: Float { 0 }
-    public static var listElementSize: ElementSize { .fourBytes }
-    public static func loadUnmasked(from span: RawSpan, atBitOffset bit: Int, default d: Float)
+    @inlinable public static var sizeInBits: Int { 32 }
+    @inlinable public static var zero: Float { 0 }
+    @inlinable public static var listElementSize: ElementSize { .fourBytes }
+    @inlinable public static func loadUnmasked(
+        from span: RawSpan, atBitOffset bit: Int, default d: Float
+    )
         -> Float
     {
         let raw = span.load(fromByteOffset: bit / 8, as: UInt32.self, .littleEndian)
         return Float(bitPattern: raw ^ d.bitPattern)
     }
-    public static func storeMasked(
+    @inlinable public static func storeMasked(
         _ value: Float, into span: inout MutableRawSpan, atBitOffset bit: Int, default d: Float
     ) {
         let raw = value.bitPattern ^ d.bitPattern
@@ -94,16 +98,18 @@ extension Float: CapnpPrimitive {
 }
 
 extension Double: CapnpPrimitive {
-    public static var sizeInBits: Int { 64 }
-    public static var zero: Double { 0 }
-    public static var listElementSize: ElementSize { .eightBytes }
-    public static func loadUnmasked(from span: RawSpan, atBitOffset bit: Int, default d: Double)
+    @inlinable public static var sizeInBits: Int { 64 }
+    @inlinable public static var zero: Double { 0 }
+    @inlinable public static var listElementSize: ElementSize { .eightBytes }
+    @inlinable public static func loadUnmasked(
+        from span: RawSpan, atBitOffset bit: Int, default d: Double
+    )
         -> Double
     {
         let raw = span.load(fromByteOffset: bit / 8, as: UInt64.self, .littleEndian)
         return Double(bitPattern: raw ^ d.bitPattern)
     }
-    public static func storeMasked(
+    @inlinable public static func storeMasked(
         _ value: Double, into span: inout MutableRawSpan, atBitOffset bit: Int, default d: Double
     ) {
         let raw = value.bitPattern ^ d.bitPattern
@@ -114,17 +120,19 @@ extension Double: CapnpPrimitive {
 // MARK: - Bool
 
 extension Bool: CapnpPrimitive {
-    public static var sizeInBits: Int { 1 }
-    public static var zero: Bool { false }
-    public static var listElementSize: ElementSize { .bit }
-    public static func loadUnmasked(from span: RawSpan, atBitOffset bit: Int, default d: Bool)
+    @inlinable public static var sizeInBits: Int { 1 }
+    @inlinable public static var zero: Bool { false }
+    @inlinable public static var listElementSize: ElementSize { .bit }
+    @inlinable public static func loadUnmasked(
+        from span: RawSpan, atBitOffset bit: Int, default d: Bool
+    )
         -> Bool
     {
         let byte = span.load(fromByteOffset: bit / 8, as: UInt8.self)
         let isSet = (byte >> UInt8(bit % 8)) & 1 == 1
         return isSet != d
     }
-    public static func storeMasked(
+    @inlinable public static func storeMasked(
         _ value: Bool, into span: inout MutableRawSpan, atBitOffset bit: Int, default d: Bool
     ) {
         let mask = UInt8(1) << UInt8(bit % 8)
