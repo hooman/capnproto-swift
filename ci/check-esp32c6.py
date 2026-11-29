@@ -177,7 +177,7 @@ peak = int(stack.group(1)) - int(stack.group(2))
 after = text[text.index('CAPNP NEGATIVE CONTROL'):]
 assert 'Guru Meditation' in after and 'DID NOT TRAP' not in after, 'the negative control did not trap'
 print(f'PASS esp32c6 on {port}: {len(messages)} aligned + 2 unaligned oracle messages, {len(messages)} packed, '
-      f'9 32-bit edge checks, 6 packed, 9 builder and 3 generated-builder; heap unchanged '
+      f'9 32-bit edge checks, 6 packed, 9 builder, 3 generated-builder and 2 copy; heap unchanged '
       f'({heap.group(1)} B free); main-task stack peak {peak} B (of {stack.group(1)}); '
       f'negative control traps; slowest input {max(times)} us, all {sum(times)} us', flush=True)
 for (_, pattern), us in zip(inputs, times):
