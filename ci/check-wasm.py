@@ -129,6 +129,13 @@ for name, flags in variants.items():
     run([*build, *clang_resources, '-I', out, readers / 'readers.capnp.swift', root / 'ci/fixtures/verify.swift',
          root / 'ci/fixtures/edges32.swift', root / 'ci/fixtures/build32.swift', root / 'ci/fixtures/genbuild32.swift',
          root / 'ci/fixtures/wasi/main.swift', out / 'runtime.o', '-o', wasm])
+    values_sources = sorted((root / 'Sources/CapnpValues').glob('*.swift'))
+    run([*build, '-parse-as-library', '-I', out, '-emit-module', '-emit-object', '-module-name', 'CapnpValues',
+         '-emit-module-path', out / 'CapnpValues.swiftmodule', *values_sources, '-o', out / 'values.o'])
+    values_wasm = out / 'values.wasm'
+    run([*build, *clang_resources, '-I', out, readers / 'owned/readers.capnp.swift',
+         readers / 'owned/readers.capnp.values.swift', root / 'ci/fixtures/wasi-values/main.swift',
+         out / 'runtime.o', out / 'values.o', '-o', values_wasm])
     for runner, command in runners:
         for message in messages:
             mode = int(message.name.split('-')[1])
@@ -163,7 +170,13 @@ for name, flags in variants.items():
         assert re.search(r'PASS mode=96 checks=3\b', gen_out), f'{name}/{runner}/mode=96: {gen_out!r}'
         copy_out = run([*command, wasm], data=bytes([95, 0]) + bytes(6))
         assert re.search(r'PASS mode=95 checks=2\b', copy_out), f'{name}/{runner}/mode=95: {copy_out!r}'
+        # Owned value types (D-19), allocating: the populated message's encoding equals the host's.
+        for message in sorted(readers.glob('message-1-*.bin')):
+            host_bytes = (readers / 'owned' / f'{message.stem}.Example.out').read_bytes()
+            output = run([*command, values_wasm], data=message.read_bytes())
+            got = re.search(r'PASS values bytes=(\d+) hex=([0-9a-f]*)', output)
+            assert got and bytes.fromhex(got.group(2)) == host_bytes, f'{name}/{runner}/values {message.name}: {output!r}'
         print(f'PASS wasm {name} under {runner}: {len(messages)} aligned + 2 unaligned oracle messages, '
-              f'{len(messages)} packed, 9 32-bit edge checks, {packed_checks} packed, 9 builder, 3 generated-builder and 2 copy ({wasm.stat().st_size} bytes)',
+              f'{len(messages)} packed, 9 32-bit edge checks, {packed_checks} packed, 9 builder, 3 generated-builder and 2 copy; owned values byte-identical to the host ({wasm.stat().st_size} bytes)',
               flush=True)
 print('WASM CHECK: PASS', flush=True)

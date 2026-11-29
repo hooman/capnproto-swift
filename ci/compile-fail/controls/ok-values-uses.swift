@@ -19,7 +19,7 @@ private func decode(_ framed: RawSpan) throws(ReadError) -> Capnp_9eb32e19f86f3a
 private func share(_ framed: RawSpan, with directory: Directory) async throws -> UInt64 {
     let example = try decode(framed)
     await directory.store(example)
-    let child = try await Task.detached { example.child?.id ?? 0 }.value
+    let child = await Task.detached { example.child?.id ?? 0 }.value
     var copy = example
     copy.u64 = child
     return try copy.capnpMessage().count == 0 ? 0 : copy.u64

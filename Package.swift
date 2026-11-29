@@ -39,6 +39,8 @@ let package = Package(
         .executable(name: "capnpc-swift-values", targets: ["capnpc-swift-values"]),
         // Build-time schema generation for consuming targets.
         .plugin(name: "CapnpGeneratorPlugin", targets: ["CapnpGeneratorPlugin"]),
+        // Build-time generation of readers, builders and owned value types (D-19).
+        .plugin(name: "CapnpValuesPlugin", targets: ["CapnpValuesPlugin"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.3.0")
@@ -77,6 +79,13 @@ let package = Package(
             name: "CapnpGeneratorPlugin",
             capability: .buildTool(),
             dependencies: ["capnpc-swift"]
+        ),
+        // The same for owned value types: runs capnpc-swift-values. Not for -no-allocations
+        // targets.
+        .plugin(
+            name: "CapnpValuesPlugin",
+            capability: .buildTool(),
+            dependencies: ["capnpc-swift-values"]
         ),
         // Host semantic tests use the full standard library; ci/ separately checks Embedded.
         .testTarget(
