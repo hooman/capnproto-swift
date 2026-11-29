@@ -10,6 +10,10 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 ## [Unreleased]
 
+Packing, copying and owned values: builders can pack their output and deep-copy from any
+reader, still without allocating, and the new, opt-in `capnpc-swift-values` generates owned
+`Sendable`, `Hashable` value types that can be stored, compared and sent to another task.
+
 ### Added
 
 - `Packed.pack(_:into:)` packs a framed message, such as a builder's `framedBytes`, into
@@ -56,6 +60,15 @@ Releases are cut by the `release` workflow, which requires an entry here headed
   `capnpc-swift-values` share; `capnpc-swift`'s output is unchanged.
 - Generated readers gain one line, the `_capnpStructReader` accessor; the typed list readers
   gain `_capnpListReader`.
+- `capnpc-swift --version` and `capnpc-swift-values --version` print `0.5.0`.
+- Documentation: the README's figures are regenerated from the gates for `0.5.0` (tests,
+  coverage, compile-fail fixtures, flash and stack sizes), packing, copying and owned values
+  are no longer marked unreleased, and the tutorial depends on `0.5.0`. The owned-value cost
+  figure compares the decoder with this package's readers only; a comparison with the C++
+  and Rust implementations is still to come.
+- `ci/check-tutorial.py` moves each step's `main.swift` modification time past the last
+  build, and retries a failing step once from a clean build, printing `RETRY`. A CI run once
+  printed the previous step's output, from a stale build.
 
 ### Fixed
 

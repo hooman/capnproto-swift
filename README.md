@@ -12,8 +12,8 @@
 Native Swift readers and builders for [Cap’n Proto](https://capnproto.org): a host code
 generator and an allocation-free runtime that also builds for Embedded Swift. Requires Swift 6.4 or
 later and, on Apple platforms, OS 27; there is no back-deployment, because the package
-tracks current Swift systems-programming features. The current release is `0.4.0`,
-the first with builders; see [CHANGELOG.md](CHANGELOG.md).
+tracks current Swift systems-programming features. The current release is `0.5.0`,
+which adds packed output, copying from a reader and owned value types; see [CHANGELOG.md](CHANGELOG.md).
 
 New to Cap'n Proto, or coming from Protocol Buffers? The
 [documentation](https://hooman.github.io/capnproto-swift/) has a **Why Cap'n Proto** article,
@@ -28,15 +28,15 @@ or Xcode's Product ▸ Build Documentation.
 | Reading messages — structs, lists, unions, groups, text/data, schema evolution, unpacked and packed framing | ✅ Implemented, conformance-tested against the C++ reference implementation |
 | Code generation — `capnpc-swift` plugin binary and the SwiftPM build-tool plugin | ✅ Implemented and verified from a separate consumer package |
 | Embedded Swift / allocation-free runtime | ✅ `-no-allocations` compile, allocator-symbol audit and negative control; zero `unsafe` expressions under strict memory safety |
-| macOS and Linux (glibc) hosts | ✅ In CI: 96 runtime tests (97.5% line coverage), C++ oracle conformance for readers and builders, 38 compile-fail fixtures, output-boundary hardening |
-| ARMv7E-M bare metal (Cortex-M4) | 🟡 Links against `ci/firmware/stubs.c` only (`13,610 B` flash on 6.4.2, readers and builders), and a full reader and builder image runs under QEMU with host-identical results. Firmware on a Cortex-M4F or M7 must enable the FPU first. Not yet run on hardware |
-| RISC-V 32-bit bare metal (`rv32imac`, ESP32-C6) | ✅ Runs on an ESP32-C6 DevKitC-1 (`ci/check-esp32c6.py`, locally; CI has no board): every oracle message (aligned, unaligned and packed) and the 32-bit suites, with host-identical results, the heap unchanged, and a negative control that traps (the copy suite, new on `main`, has not run on the board yet). 0.2–0.8 ms per oracle message at 160 MHz. The same image runs under QEMU in CI, and links against `ci/firmware/stubs.c` only (`18,004 B` flash on 6.4.2) |
-| WebAssembly / WASI | ✅ Full and Embedded Swift run every oracle message (aligned, unaligned and packed) and the 32-bit edge checks under WasmKit |
+| macOS and Linux (glibc) hosts | ✅ In CI: 132 runtime tests (96.8% line coverage), C++ oracle conformance for readers, builders and owned values, 49 compile-fail fixtures, output-boundary hardening |
+| ARMv7E-M bare metal (Cortex-M4) | 🟡 Links against `ci/firmware/stubs.c` only (`13,794 B` flash on 6.4.2, readers and builders), and a full reader and builder image runs under QEMU with host-identical results. Firmware on a Cortex-M4F or M7 must enable the FPU first. Not yet run on hardware |
+| RISC-V 32-bit bare metal (`rv32imac`, ESP32-C6) | ✅ Runs on an ESP32-C6 DevKitC-1 (`ci/check-esp32c6.py`, locally; CI has no board): every oracle message (aligned, unaligned and packed) and the 32-bit suites, with host-identical results, the heap unchanged, and a negative control that traps (the copy suite, new in `0.5.0`, has not run on the board yet). 0.2–0.8 ms per oracle message at 160 MHz. The same image runs under QEMU in CI, and links against `ci/firmware/stubs.c` only (`18,304 B` flash on 6.4.2) |
+| WebAssembly / WASI | ✅ Full and Embedded Swift run every oracle message (aligned, unaligned and packed) and the 32-bit edge checks under WasmKit, and owned values encode byte-identically to the host |
 | Static Linux (musl) | 🟡 Verified locally on 6.4.2 (`aarch64` native, `x86_64` under Rosetta); not yet on native `x86_64` hardware |
 | Embedded builds with full debug info (`-g`) | 🟡 Swift 6.4.0–6.4.2 need `-gline-tables-only`; fixed on `main` (see *Embedded debug info*) |
-| Writing messages (builders) | ✅ Since `0.4.0`: generated builders for every field type readers support, rebuilding all 9 C++ oracle messages byte-equivalently (see *Build a message*), and run on an ESP32-C6. On `main`, unreleased: packed output (`Packed.pack`), byte-identical to `capnp encode --packed`, copying from a reader, byte-identical to C++'s `setRoot(reader)`, and owned value types (see *Owned value types*) |
+| Writing messages (builders) | ✅ Since `0.4.0`: generated builders for every field type readers support, rebuilding all 9 C++ oracle messages byte-equivalently (see *Build a message*), and run on an ESP32-C6. Since `0.5.0`: packed output (`Packed.pack`), byte-identical to `capnp encode --packed`, copying from a reader, byte-identical to C++'s `setRoot(reader)`, and owned value types (see *Owned value types*) |
 | RPC / capabilities | ⬜ Out of scope |
-| Tagged release | ✅ `0.4.0`, see [CHANGELOG.md](CHANGELOG.md) |
+| Tagged release | ✅ `0.5.0`, see [CHANGELOG.md](CHANGELOG.md) |
 
 ✅ verified, with evidence in CI or below &nbsp;·&nbsp; 🟡 partly verified, gap named
 &nbsp;·&nbsp; ⬜ not done. *Supported scope* and *Platform evidence* below give the detail
@@ -51,7 +51,7 @@ compatibility, so pin to the minor version:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hooman/capnproto-swift", .upToNextMinor(from: "0.4.0"))
+    .package(url: "https://github.com/hooman/capnproto-swift", .upToNextMinor(from: "0.5.0"))
 ]
 ```
 
@@ -167,7 +167,7 @@ walking its body, so a few packed bytes cannot make the unpacker write more than
 allowed. Zero and literal runs may cross the segment table and segment boundaries, but
 not the end of the frame.
 
-*Unreleased, on `main`:* to send a message packed, `Packed.pack(_:into:)` packs one framed
+*Since `0.5.0`:* to send a message packed, `Packed.pack(_:into:)` packs one framed
 message, such as a builder's `framedBytes`, into storage you provide, and
 `Packed.packedFrameByteCount(_:)` gives its size first. The output is byte-identical to
 `capnp encode --packed`: as in the C++ encoder, runs restart at the segment table and at each
@@ -275,7 +275,7 @@ the wire level.
 
 ### Copy from a reader
 
-*Unreleased, on `main`.* A builder can deep-copy a struct or list from any reader, such as a
+*Since `0.5.0`.* A builder can deep-copy a struct or list from any reader, such as a
 message you received, into the message it builds, without allocating. Copy a whole message,
 or build a new one from some of its fields:
 
@@ -337,7 +337,7 @@ func bump(_ received: [UInt8], into storage: inout InlineArray<64, UInt64>) -> I
 
 ## Owned value types
 
-*Unreleased, on `main`.* Readers and builders are views: they can't be stored, returned or
+*Since `0.5.0`.* Readers and builders are views: they can't be stored, returned or
 sent to another task. Owned value types can. `capnpc-swift-values` generates, beside each
 schema's readers and builders, `schema.capnp.values.swift`: a plain `Sendable`, `Hashable`
 struct per schema struct, named as in the schema (`Example`, beside `ExampleReader` and
@@ -400,7 +400,9 @@ func receive(_ bytes: [UInt8], into inbox: Inbox) async throws -> [UInt8] {
   value deeper than 64 levels throws `.nestingLimit` too. Values a program builds itself can
   be deeper; keep those built from untrusted input shallow.
 - **Cost.** Decoding the populated oracle message into a value costs about 3x reading the same
-  fields in place (2.5 µs against 0.86 µs on an M1 Pro); encoding it costs 1.3 µs.
+  fields in place (2.5 µs against 0.86 µs on an M1 Pro); encoding it costs 1.3 µs. These
+  figures compare the decoder with this package's own readers; it has not been compared with
+  the C++ or Rust implementations yet, and may get faster.
 - **Stack.** The depth cap bounds levels, not bytes: each level of decoding costs stack in
   proportion to the struct's size. 64 levels of a small struct fit a 64 KiB stack on Embedded
   Wasm, but 64 levels of a large one (`ci/fixtures/values.capnp`'s `Node`) need 192 to
@@ -415,7 +417,7 @@ larger read or build; like the views, they leave errors on the arena or message 
 
 ## Supported scope
 
-- Standard framing, unpacked or packed (`Packed.unpackFrame`, and on `main` `Packed.pack`, into caller storage),
+- Standard framing, unpacked or packed (`Packed.unpackFrame` and `Packed.pack`, into caller storage),
   multiple segments, single- and double-far pointers.
 - Void, Bool, all signed/unsigned 8/16/32/64-bit integers, Float32/64, Text, Data,
   structs, nested structs, enums, lists (including lists of lists), groups, and unions.
@@ -428,7 +430,7 @@ larger read or build; like the views, they leave errors on the arena or message 
   groups, field accessors, enums and enum cases. Comment text is sanitized, so it cannot leave its
   comment line, and a missing or incomplete `sourceInfo` never fails a build.
 - Scalar and enum constants, at file scope and nested in structs.
-- Builders (unreleased): every field type above, single-segment framed output into caller
+- Builders: every field type above, single-segment framed output into caller
   storage.
 - One Embedded-clean generated API for host and embedded use.
 
@@ -511,12 +513,12 @@ reference generated from doc comments.
 
 | Target | Verified with Swift 6.4.0 / 6.4.2 (and `main-2026-11-01` locally) | Remaining validation |
 |---|---|---|
-| macOS host | 96 runtime tests (97.5% line coverage on 6.4.2), generator + output-boundary hardening, C++ fixtures (readers, and builders in reverse), 38 compile-fail fixtures, Embedded object checks | iOS/watchOS/tvOS/visionOS device execution |
+| macOS host | 132 runtime tests (96.8% line coverage on 6.4.2), generator + output-boundary hardening, C++ fixtures (readers, builders in reverse, copies and owned-value round trips), 49 compile-fail fixtures, Embedded object checks | iOS/watchOS/tvOS/visionOS device execution |
 | Linux x86-64 (glibc) | Host execution, strict `swift format` lint, and Embedded object checks in CI | Additional architectures and distributions |
-| ARMv7E-M bare metal | Runtime and generated-reader compilation, symbol audit, and negative control; firmware image links against `ci/firmware/stubs.c` only (`13,610 B` flash / `25,404 B` ELF on 6.4.2; `12,935 B` flash / `22,872 B` ELF on `main-2026-11-01`, including the packed unpacker and the builders; at `0.3.0`, before the builders, `7,006 B` / `6,451 B` flash, and without the unpacker too `5,358 B` / `4,955 B`; with PAL `_swift_deallocate` negative-control rejection, zero atomic stubs). **Executed under QEMU** (`ci/check-qemu.py`, Cortex-M4 on `mps2-an386`, in CI): a `-no-allocations` image of the runtime, generated readers, the builders, generated builders and shared assertions (`28,488 B` flash on 6.4.2, `29,545 B` on `main-2026-11-01`; peak stack `12,080 B`, mostly the driver's 8 KiB packed-output buffer; `3,780 B` reading unpacked messages, measured at `0.3.0`) runs the same inputs and 32-bit suites (edge, packed, builder, generated builder) as Wasm with host-identical checksums, and two negative controls trap to the fault handler. The runtime and generated readers use VFP registers, so the startup enables the Cortex-M4F FPU; without it the first `Float` read faults (NOCP) | Physical hardware execution; cores without an FPU (Cortex-M3, M4 without F) |
-| RISC-V 32-bit bare metal (`rv32imac`) | Runtime and generated-reader compilation, symbol audit, and negative control; firmware image links against `ci/firmware/stubs.c` only (`18,004 B` flash / `36,396 B` ELF on 6.4.2; `16,751 B` flash / `46,128 B` ELF on `main-2026-11-01`, including the packed unpacker and the builders; `8,836 B` / `8,239 B` flash at `0.3.0`, before the builders, zero atomic stubs). **Executed under QEMU** (`ci/check-qemu.py`, `rv32imac` on `virt`, in CI): the same image and inputs as ARMv7E-M (`34,798 B` flash on 6.4.2, `36,543 B` on `main-2026-11-01`; peak stack `12,164 B`, and `3,908 B` unpacked at `0.3.0`). **Executed on hardware** (`ci/check-esp32c6.py`, locally, 6.4.2, 2026-11-28): the same Swift objects, with the stack protector off (ESP-IDF's linker script has no `.got.plt`), in an ESP-IDF v5.5.6 app on an ESP32-C6 DevKitC-1 (chip v0.2, 160 MHz), flashed over USB. Every input above prints the host's checksum; the heap's free and lowest-free bytes are unchanged by the run; the main task's stack peaks at `11,864 B`; all 24 inputs take `14.3 ms` (`0.2`–`0.8 ms` per oracle message, `4.4 ms` for the builder suite); the negative control traps (illegal instruction) | Other RISC-V boards; a board in CI |
+| ARMv7E-M bare metal | Runtime and generated-reader compilation, symbol audit, and negative control; firmware image links against `ci/firmware/stubs.c` only (`13,794 B` flash / `26,252 B` ELF on 6.4.2; `13,375 B` flash / `23,900 B` ELF on `main-2026-11-01`, including the packed unpacker, packing, the builders and copying; at `0.3.0`, before the builders, `7,006 B` / `6,451 B` flash, and without the unpacker too `5,358 B` / `4,955 B`; with PAL `_swift_deallocate` negative-control rejection, zero atomic stubs). **Executed under QEMU** (`ci/check-qemu.py`, Cortex-M4 on `mps2-an386`, in CI): a `-no-allocations` image of the runtime, generated readers, the builders, generated builders and shared assertions (`41,032 B` flash on 6.4.2, `39,865 B` on `main-2026-11-01`; peak stack `16,448 B`, and `16,340 B` for the copy suite's 64-level copy; `12,080 B` at `0.4.0`, before the copy suite, mostly the driver's 8 KiB packed-output buffer; `3,780 B` reading unpacked messages, measured at `0.3.0`) runs the same inputs and 32-bit suites (edge, packed, builder, generated builder, copy) as Wasm with host-identical checksums, and two negative controls trap to the fault handler. The runtime and generated readers use VFP registers, so the startup enables the Cortex-M4F FPU; without it the first `Float` read faults (NOCP) | Physical hardware execution; cores without an FPU (Cortex-M3, M4 without F) |
+| RISC-V 32-bit bare metal (`rv32imac`) | Runtime and generated-reader compilation, symbol audit, and negative control; firmware image links against `ci/firmware/stubs.c` only (`18,304 B` flash / `37,108 B` ELF on 6.4.2; `17,315 B` flash / `47,216 B` ELF on `main-2026-11-01`, including the packed unpacker, packing, the builders and copying; `8,836 B` / `8,239 B` flash at `0.3.0`, before the builders, zero atomic stubs). **Executed under QEMU** (`ci/check-qemu.py`, `rv32imac` on `virt`, in CI): the same image and inputs as ARMv7E-M (`50,142 B` flash on 6.4.2, `48,479 B` on `main-2026-11-01`; peak stack `17,512 B`, the copy suite's 64-level copy; `12,164 B` at `0.4.0`, and `3,908 B` unpacked at `0.3.0`). **Executed on hardware** (`ci/check-esp32c6.py`, locally, 6.4.2, 2026-11-28, before the copy suite, which has not run on the board yet): the same Swift objects, with the stack protector off (ESP-IDF's linker script has no `.got.plt`), in an ESP-IDF v5.5.6 app on an ESP32-C6 DevKitC-1 (chip v0.2, 160 MHz), flashed over USB. Every input above prints the host's checksum; the heap's free and lowest-free bytes are unchanged by the run; the main task's stack peaks at `11,864 B`; all 24 inputs take `14.3 ms` (`0.2`–`0.8 ms` per oracle message, `4.4 ms` for the builder suite); the negative control traps (illegal instruction) | Other RISC-V boards; a board in CI |
 | Static Linux SDK (musl) | Verified locally with Swift 6.4.2 (`swift-6.4.2-RELEASE_static-linux-0.1.0`, musl 1.2.5): `aarch64` and `x86_64` statically linked ELF executables (`INTERP`/`DYNAMIC`/`NEEDED` absent) run all 9 C++ oracle messages + wrong-mode negative control in `FROM scratch` Linux containers (`aarch64` native arm64 Linux, `x86_64` Rosetta-emulated on Apple Silicon); SwiftPM `--swift-sdk` builds `CapnpRuntime` cleanly (SDK ships no `Testing` module). Full-Swift static binaries allocate; this is separate from `-no-allocations` | Native `x86_64` Linux hardware execution |
-| WebAssembly / WASI | Full and Embedded builds run all 9 aligned + 2 unaligned (`+1`/`+3` byte shifted) C++ oracle messages and the same 9 packed, plus 8 32-bit edge checks (single/double-far `Int32.max` overflow guards, `signedOffsetWords` overflow, `Atomic<UInt>` budget clamping, amplification, unaligned `UTF8Span`, malformed frame/UTF-8) and 5 packed ones (hostile segment tables past a 32-bit `Int`, amplification bounded by the output, a segment-crossing run; the full build adds a sixth, a 2^31-word segment table in a size query), plus 9 builder checks (layouts, the out-of-space sweep with guard bytes, limits, lists past 2^29 elements on a 32-bit Int, `.messageTooLarge`, text of `Int.max` bytes) and 3 generated-builder checks under WasmKit (CI and local) and wasmtime (local) with host-identical results. Embedded allocation freedom by call-graph analysis with a negative control; `-no-allocations` itself is unusable on this SDK because its concurrency scaffolding allocates | Browser/JS hosts |
+| WebAssembly / WASI | Full and Embedded builds run all 9 aligned + 2 unaligned (`+1`/`+3` byte shifted) C++ oracle messages and the same 9 packed, plus 9 32-bit edge checks (single/double-far `Int32.max` overflow guards, `signedOffsetWords` overflow, `Atomic<UInt>` budget clamping, amplification, unaligned `UTF8Span`, malformed frame/UTF-8, a segment table rewritten after parsing) and 6 packed ones (hostile segment tables past a 32-bit `Int`, amplification bounded by the output, a segment-crossing run, packing past a 256-word zero run; the full build adds a seventh, a 2^31-word segment table in a size query), plus 9 builder checks (layouts, the out-of-space sweep with guard bytes, limits, lists past 2^29 elements on a 32-bit Int, `.messageTooLarge`, text of `Int.max` bytes) 3 generated-builder checks and 2 copy checks (a 64-level copy, the nesting limit), and owned values (encodings byte-identical to the host's; the 64-level decode cap within a 256 KiB stack) under WasmKit (CI and local) and wasmtime (local) with host-identical results. Embedded allocation freedom by call-graph analysis with a negative control; `-no-allocations` itself is unusable on this SDK because its concurrency scaffolding allocates | Browser/JS hosts |
 
 Snapshot or vendor compilers reporting a newer Swift version are not automatically
 qualified by these results. Static linking, Embedded mode and allocation freedom are
