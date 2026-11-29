@@ -51,6 +51,7 @@ class FixtureSpec:
     expect_pass: bool = False
     expect_errors: list[tuple[str, re.Pattern[str]]] = field(default_factory=list)
     requires_generated: bool = False
+    requires_values: bool = False
     extra_flags: list[str] = field(default_factory=list)
 
 
@@ -89,6 +90,13 @@ def parse_directives(text: str, *, path: Path, rel_path: str, category: str) -> 
             spec.expect_errors.append((pattern_text, compiled))
         elif m := REQUIRES_RE.match(line):
             token = m.group(1)
+            if token == 'values':
+                # Owned value types (D-19): the generated readers, builders and values files
+                # in --values, and CapnpValues.swiftmodule beside the runtime module.
+                if spec.requires_values:
+                    raise DirectiveError(f'{rel_path}:{lineno}: duplicate REQUIRES: values')
+                spec.requires_values = True
+                continue
             if token != 'generated':
                 raise DirectiveError(f'{rel_path}:{lineno}: unknown REQUIRES token {token!r}')
             if spec.requires_generated:
@@ -200,13 +208,16 @@ def run_fixture(
     generated: Path | None,
     sil_dir: Path,
     log_dir: Path,
+    values: Path | None = None,
 ) -> RunResult:
     if spec.requires_generated and generated is None:
         return RunResult(ok=True, status='skip', detail='no --generated')
+    if spec.requires_values and values is None:
+        return RunResult(ok=True, status='skip', detail='no --values')
 
     slug = re.sub(r'[^A-Za-z0-9._-]+', '_', spec.rel_path)
     cmd = [swiftc, *base_flags]
-    if spec.requires_generated:
+    if spec.requires_generated or spec.requires_values:
         cmd.append('-wmo')
     cmd += [
         *spec.extra_flags,
@@ -218,6 +229,9 @@ def run_fixture(
     if spec.requires_generated:
         assert generated is not None
         cmd.append(str(generated))
+    if spec.requires_values:
+        assert values is not None
+        cmd += [str(path) for path in sorted(values.glob('*.swift'))]
     cmd.append(str(spec.path))
 
     proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -327,6 +341,9 @@ def main() -> int:
     parser.add_argument('--work', default=None)
     parser.add_argument('--runtime-module-dir', default=None)
     parser.add_argument('--generated', default=None)
+    parser.add_argument('--values', default=None,
+                        help='directory of generated readers, builders and values files (D-19); '
+                             'CapnpValues.swiftmodule must be in --runtime-module-dir')
     parser.add_argument('--fixtures', default=None)
     parser.add_argument('--filter', default=None)
     parser.add_argument('--no-self-test', action='store_true')
@@ -345,6 +362,10 @@ def main() -> int:
     generated = Path(args.generated).resolve() if args.generated else None
     if generated is not None and not generated.is_file():
         print(f'ERROR: --generated file does not exist: {generated}', file=sys.stderr)
+        return 2
+    values = Path(args.values).resolve() if args.values else None
+    if values is not None and not list(values.glob('*.values.swift')):
+        print(f'ERROR: --values has no *.values.swift files: {values}', file=sys.stderr)
         return 2
 
     try:
@@ -395,6 +416,7 @@ def main() -> int:
             generated=generated,
             sil_dir=sil_dir,
             log_dir=log_dir,
+            values=values,
         )
         if res.status == 'skip':
             skipped += 1
@@ -418,7 +440,11 @@ def main() -> int:
     if executed == 0:
         print('ERROR: all selected fixtures were skipped (executed=0)', file=sys.stderr)
         return 2
-    if generated is not None and skipped != 0:
+    if generated is not None and values is not None and skipped != 0:
+        print(f'ERROR: unexpected skipped={skipped} when --generated and --values were provided',
+              file=sys.stderr)
+        return 2
+    if generated is not None and values is None and skipped != sum(s.requires_values for s in specs):
         print(f'ERROR: unexpected skipped={skipped} when --generated was provided', file=sys.stderr)
         return 2
 

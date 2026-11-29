@@ -947,6 +947,113 @@ print(f'PASS: generated copy setters ({len(jobs)} copies: generic setRoot byte-i
       f'field copies canonical-equal, New fields kept through Old, union cleared, '
       f'unreachable words zero)', flush=True)
 
+
+# Owned value types (D-19). Answer key before the generator change: values-main.swift is
+# written against the intended API. capnpc-swift-values (beside capnpc-swift) generates each
+# schema's readers and builders, byte-identical to capnpc-swift's, plus `X.capnp.values.swift`;
+# capnpc-swift never emits a values file. Every message below decodes into a value that
+# encodes canonical-equal to the C++ encoding, with every unreached word zero, except where a
+# key says otherwise:
+# - a non-null empty text field comes back null (Q3 A);
+# - a newer schema's enumerants and union member, read through older values, keep their raw
+#   values and discriminant, and the member's fields come back as defaults (Q4 A).
+values_plugin = str(Path(plugin).parent / 'capnpc-swift-values')
+owned = work / 'owned'
+owned.mkdir()
+owned_schemas = [[fixture / 'readers.capnp'], [fixture / 'builders.capnp'],
+                 [fixture / 'enums-import.capnp', fixture / 'enums.capnp'], [fixture / 'values.capnp']]
+for schemas in owned_schemas:
+    run([capnp, 'compile', '-o', f'{values_plugin}:{owned}', f'--src-prefix={fixture}', *schemas])
+plain = owned / 'plain'
+plain.mkdir()
+run([capnp, 'compile', '-o', f'{plugin}:{plain}', f'--src-prefix={fixture}', fixture / 'values.capnp'])
+assert sorted(p.name for p in plain.iterdir()) == ['values.capnp.swift'], list(plain.iterdir())
+for name, reference in [('readers.capnp.swift', generated), ('builders.capnp.swift', builders / 'builders.capnp.swift'),
+                        ('enums.capnp.swift', enums / 'enums.capnp.swift'),
+                        ('enums-import.capnp.swift', enums / 'enums-import.capnp.swift'),
+                        ('values.capnp.swift', plain / 'values.capnp.swift')]:
+    assert (owned / name).read_bytes() == reference.read_bytes(), f'capnpc-swift-values changed {name}'
+for directory in [work, builders, enums, plain]:
+    assert not list(directory.glob('*.values.swift')), f'capnpc-swift emitted a values file in {directory}'
+    for path in directory.glob('*.swift'):
+        assert b'CapnpValues' not in path.read_bytes(), f'capnpc-swift output mentions CapnpValues: {path}'
+owned_files = []
+for schemas in owned_schemas:
+    for schema in schemas:
+        owned_files += [owned / f'{schema.name}.swift', owned / f'{schema.name}.values.swift']
+values_sources = sorted((root / 'Sources/CapnpValues').glob('*.swift'))
+run([swiftc, *flags, '-strict-memory-safety', '-warnings-as-errors', '-O', '-wmo', '-parse-as-library',
+     '-emit-module', '-emit-object', '-module-name', 'CapnpValues', '-I', host,
+     '-emit-module-path', host / 'CapnpValues.swiftmodule', *values_sources, '-o', host / 'values.o'])
+run([swiftc, *flags, *link_flags, '-O', '-parse-as-library', '-I', host, *owned_files,
+     fixture / 'values-main.swift', host / 'runtime.o', host / 'values.o', '-o', owned / 'run'])
+
+node_text = (b'(name = "root", edges = [(to = 1, note = "e1", target = (name = "t"))], '
+             b'next = (name = "next", next = (name = "nn")), owner = (node = (name = "o"), id = 9), '
+             b'pair = (first = "f", rest = ["r1", "r2"]), kind = a, kinds = [b, a], '
+             b'matrix = [["x", "y"], []], blobs = [[0x"01", 0x"0203"]], named = (y = "why"), '
+             b'ratio = 1.5, missing = 2.5, grid = [[(to = 3)], []])')
+round_trips = []  # (type, source, schema for canonical form)
+for mode, typename in [(0, 'Example'), (1, 'Example'), (2, 'Old')]:
+    for segment_size in [None, 1, 4]:
+        round_trips.append((typename, work / f'message-{mode}-{segment_size}.bin', 'readers.capnp'))
+for segment_size in [None, 1]:
+    round_trips.append(('New', copies / f'new-{segment_size}.bin', 'readers.capnp'))
+for mode, text in builder_messages.items():
+    source = owned / f'root-{mode}.bin'
+    source.write_bytes(run([capnp, 'encode', fixture / 'builders.capnp', 'Root'], data=text))
+    round_trips.append(('Root', source, 'builders.capnp'))
+for mode in range(len(enum_messages)):
+    round_trips.append(('Palette', enums / f'palette-{mode}.bin',
+                        'enums-newer.capnp' if mode == 2 else 'enums.capnp'))
+for segment_size in [None, 1, 4]:
+    command = [capnp, 'encode', fixture / 'values.capnp', 'Node']
+    if segment_size:
+        command += [f'--segment-size={segment_size}']
+    source = owned / f'node-{segment_size}.bin'
+    source.write_bytes(run(command, data=node_text))
+    if segment_size:
+        assert struct.unpack_from('<I', source.read_bytes())[0] > 0, 'expected more than one segment'
+    round_trips.append(('Node', source, 'values.capnp'))
+empty_text = owned / 'node-empty-text.bin'
+empty_text.write_bytes(run([capnp, 'encode', fixture / 'values.capnp', 'Node'], data=b'(name = "")'))
+newer = owned / 'node-newer.bin'
+newer.write_bytes(run([capnp, 'encode', fixture / 'values-newer.capnp', 'Node'],
+                      data=b'(name = "n", kind = c, kinds = [a, c], extra = 77)'))
+# A 100-level Node chain through `next` (pointer 2), built as a tree: capnp's text parser
+# stops short of that depth.
+deep_tree = None
+for level in range(100):
+    node = capnp_message.decode(run([capnp, 'encode', fixture / 'values.capnp', 'Node'],
+                                    data=b'(name = "%d")' % level))
+    node.pointers[2] = deep_tree
+    deep_tree = node
+deep = owned / 'node-deep.bin'
+deep.write_bytes(capnp_message.encode(deep_tree))
+jobs = [f'round:{t}:{s}:{owned / (s.stem + "." + t + ".out")}' for t, s, _ in round_trips]
+jobs += [f'round:Node:{empty_text}:{owned / "empty-text.out"}', f'round:Node:{newer}:{owned / "newer.out"}',
+         'keys', f'deep:{deep}']
+print(run([owned / 'run', *jobs]).decode().strip(), flush=True)
+
+for typename, source, schema in round_trips:
+    copied = (owned / (source.stem + '.' + typename + '.out')).read_bytes()
+    assert canonical(copied, schema, typename) == canonical(source.read_bytes(), schema, typename), \
+        f'owned round trip differs in canonical form: {typename} {source.name}'
+    assert unreachable_words_are_zero(copied), f'owned round trip: stale unreachable words: {source.name}'
+empty_out = (owned / 'empty-text.out').read_bytes()
+assert canonical(empty_out, 'values.capnp', 'Node') == canonical(
+    run([capnp, 'encode', fixture / 'values.capnp', 'Node'], data=b'()'), 'values.capnp', 'Node'), \
+    'a non-null empty text must come back null'
+assert canonical(empty_out, 'values.capnp', 'Node') != canonical(empty_text.read_bytes(), 'values.capnp', 'Node')
+newer_out = (owned / 'newer.out').read_bytes()
+expected_newer = run([capnp, 'encode', fixture / 'values-newer.capnp', 'Node'],
+                     data=b'(name = "n", kind = c, kinds = [a, c], extra = 0)')
+assert canonical(newer_out, 'values-newer.capnp', 'Node') == canonical(expected_newer, 'values-newer.capnp', 'Node'), \
+    'unknown enumerants and the unknown union member must keep their raw values'
+print(f'PASS: owned value types ({len(round_trips)} C++ round trips canonical-equal, empty text comes back null, '
+      f'unknown content kept, equality and depth keys, decode depth capped at 64; capnpc-swift emits no values)',
+      flush=True)
+
 if not args.host_only:
     embedded = work / 'embedded'
     embedded.mkdir(exist_ok=True)
