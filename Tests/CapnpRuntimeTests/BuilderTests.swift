@@ -391,4 +391,12 @@ struct BuilderTests {
             #expect(builderCapacity(byteCount: Int.max) == Int.max / 8 / 8 * 8)
         }
     }
+
+    /// CapnpValues' `_capnpMessageCapacity(words:)` can't see `builderCapacity`, so it repeats
+    /// this formula for its `.messageTooLarge` ceiling. If the builder's ceiling changes, this
+    /// fails, and that copy must change with it.
+    @Test func ownedValuesCopyTheBuilderCeiling() {
+        #expect(builderCapacity(byteCount: .max) == min(Int.max / 64, 1 << 29) * 8)
+        #expect(BuildState.maxCapacity == min(Int.max / 64, 1 << 29) * 8)
+    }
 }

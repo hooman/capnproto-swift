@@ -402,8 +402,8 @@ func receive(_ bytes: [UInt8], into inbox: Inbox) async throws -> [UInt8] {
 - **Cost.** On an M1 Pro, the populated oracle message decodes into a value in 1.1 µs and
   encodes in 0.42 µs, against 0.59 µs to read every field in place. That is 1.9x and 1.3x the
   time of hand-written Rust structs over `capnp` 0.28 (1.9x and 2.0x for a batch of 1,000);
-  reading in place is 1.5x (1.8x). The benchmark and its method are in the workspace
-  repository's `explorations/2026-11-28-owned-value-cost`.
+  reading in place is 1.5x (1.8x). Each implementation decodes the same messages into
+  native values and must reproduce one checksum over their content, so all do equal work.
 - **Stack.** The depth cap bounds levels, not bytes: each level of decoding costs stack in
   proportion to the struct's size. 64 levels of a small struct fit a 64 KiB stack on Embedded
   Wasm, but 64 levels of a large one (`ci/fixtures/values.capnp`'s `Node`) need 192 to
