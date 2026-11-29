@@ -482,7 +482,15 @@ struct SwiftGenerator {
             for field in node.fields where field.discriminant != UInt16.max {
                 lines += try clearLines(field, depth: 0).map { "        " + $0 }
             }
-            lines.append("    }")
+            lines += [
+                "    }",
+                "    // Clear the union and write a raw discriminant, which may be unknown to this",
+                "    // schema version. For generated owned value types.",
+                "    public mutating func _capnpSetWhich(_ raw: UInt16) {",
+                "        _capnpClearUnion()",
+                "        _capnpBuilder.setData(raw, at: \(node.discriminantOffset), default: UInt16(0))",
+                "    }",
+            ]
         }
         for field in node.fields {
             let prelude =
@@ -532,7 +540,14 @@ struct SwiftGenerator {
                         "    public mutating func \(try member("set" + upper))(_ value: \(type)) {",
                     ]
                 lines +=
-                    prelude + ["        _capnpBuilder.setData(value.rawValue, \(at))", "    }"]
+                    prelude + [
+                        "        _capnpBuilder.setData(value.rawValue, \(at))",
+                        "    }",
+                        "    // Write a raw ordinal, which may be unknown to this schema version. For",
+                        "    // generated owned value types.",
+                        "    public mutating func _capnpSetRaw_\(field.name)(_ raw: UInt16) {",
+                    ]
+                lines += prelude + ["        _capnpBuilder.setData(raw, \(at))", "    }"]
             case .structure(let id):
                 let type = try qualifiedBuilderName(id)
                 lines +=

@@ -88,6 +88,12 @@ public enum Capnp_c0c5000000000001 {
         private mutating func _capnpClearUnion() {
             _capnpBuilder.setData(UInt8(0), at: 4, default: UInt8(0))
         }
+        // Clear the union and write a raw discriminant, which may be unknown to this
+        // schema version. For generated owned value types.
+        public mutating func _capnpSetWhich(_ raw: UInt16) {
+            _capnpClearUnion()
+            _capnpBuilder.setData(raw, at: 1, default: UInt16(0))
+        }
         public func `value`() -> Int16 {
             _capnpBuilder.data(at: 0, default: Int16(0))
         }

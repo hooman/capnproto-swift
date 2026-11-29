@@ -172,6 +172,11 @@ public struct EnumListBuilder<Element: CapnpEnum>: ~Copyable, ~Escapable, ~Senda
     public mutating func setElement(_ value: Element, at index: Int) {
         list.setPrimitive(value.rawValue, at: index)
     }
+    /// Write element `index` as a raw ordinal, which may be unknown to this schema version.
+    /// For generated owned value types, which keep enumerants from a newer schema.
+    public mutating func _capnpSetRaw(_ raw: UInt16, at index: Int) {
+        list.setPrimitive(raw, at: index)
+    }
 }
 
 /// Builds `List(Void)`: only a count, with no element storage.

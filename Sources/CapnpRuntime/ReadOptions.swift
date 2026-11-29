@@ -63,3 +63,7 @@ public enum ElementSize: UInt8 {
         }
     }
 }
+
+// `Error` (and so `Sendable`): these are plain integer codes, and owned value types
+// (CapnpValues) throw them. Arenas, builders and views stay `~Sendable` (INVARIANT 4).
+extension ReadError: Error {}
