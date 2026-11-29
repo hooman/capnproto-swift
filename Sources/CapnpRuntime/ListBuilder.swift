@@ -374,7 +374,10 @@ extension Builder {
             state.fail(.listTooLong)
             return phantom
         }
-        let composite = shape.elementSize == .inlineComposite
+        // Pattern-matched: `==` on a raw-value enum resolves to the generic RawRepresentable
+        // operator, which ran through witnesses here (2% of an encode).
+        let composite: Bool
+        if case .inlineComposite = shape.elementSize { composite = true } else { composite = false }
         // A hand-written CapnpStructBuilder can declare any sizes; the tag word holds 16 bits
         // each, and a negative size would shrink the allocation.
         guard
