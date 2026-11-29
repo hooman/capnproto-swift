@@ -7,10 +7,16 @@ this checkout by path, adds its schema (02-Person.capnp), and for each main.swif
 and runs the package. Its output must equal the step's shown output, except the `$ swift run`
 prompt line and trailing spaces, which editors strip.
 
+Each step overwrites main.swift and rebuilds incrementally. A CI run once printed the previous
+step's output, so the build had missed the change. The copy's modification time is therefore
+set past every file in `.build`. If a step still fails, the script cleans the package and
+retries that step once, printing `RETRY`, so a failure that survives a clean build is real.
+
 Usage: ci/check-tutorial.py [--work DIR]. Requires a Swift toolchain and `capnp` (the
 package's build-tool plugin runs it).
 """
 import argparse
+import os
 from pathlib import Path
 import re
 import shutil
@@ -48,13 +54,30 @@ def lines(text):
     return [line.rstrip() for line in text.strip().splitlines() if not line.startswith('$ ')]
 
 
-failed = False
-for code, output in steps:
-    shutil.copy(resources / code, package / 'Sources/GettingStarted/main.swift')
+def newest_build_time():
+    build = package / '.build'
+    times = [f.stat().st_mtime for f in build.rglob('*') if f.is_file()] if build.exists() else []
+    return max(times, default=0)
+
+
+def run():
     result = subprocess.run(['swift', 'run', '-q', 'GettingStarted'], cwd=package,
                             capture_output=True, text=True)
+    return result, lines(result.stdout)
+
+
+failed = False
+for code, output in steps:
+    main = package / 'Sources/GettingStarted/main.swift'
+    shutil.copy(resources / code, main)
+    stamp = max(os.stat(main).st_mtime, newest_build_time() + 2)
+    os.utime(main, (stamp, stamp))
     expected = lines((resources / output).read_text())
-    got = lines(result.stdout)
+    result, got = run()
+    if result.returncode or got != expected:
+        print(f'RETRY {code} after a clean build: exit {result.returncode}, got {got}', flush=True)
+        subprocess.run(['swift', 'package', 'clean'], cwd=package, check=True)
+        result, got = run()
     if result.returncode or got != expected:
         failed = True
         print(f'FAIL {code}: exit {result.returncode}\n  expected {expected}\n  got      {got}\n'
