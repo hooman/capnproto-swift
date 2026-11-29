@@ -72,7 +72,8 @@ func deepModes(_ mode: UInt8, _ message: [UInt8]) {
     do {
         let deep = chain(63)
         let encoded = try deep.capnpMessage()
-        precondition(try deep._capnpEncodedByteCount() == encoded.count)
+        let predicted = try deep._capnpEncodedByteCount()
+        precondition(predicted == encoded.count)
         let back = try Capnp_b0b1d0e2c3a4f501.Root(capnp: encoded.span.bytes)
         precondition(back == deep && back.hashValue == deep.hashValue)
     } catch {
@@ -87,7 +88,8 @@ func deepModes(_ mode: UInt8, _ message: [UInt8]) {
     let ceiling = min(Int.max / 64, 1 << 29) * 8
     precondition(Int.bitWidth == 32 && ceiling == 268_435_448)
     do {
-        precondition(try _capnpMessageCapacity(words: UInt64(ceiling - 16) / 8) == ceiling)
+        let fits = try _capnpMessageCapacity(words: UInt64(ceiling - 16) / 8)
+        precondition(fits == ceiling)
     } catch {
         preconditionFailure("the ceiling itself must fit: \(error)")
     }

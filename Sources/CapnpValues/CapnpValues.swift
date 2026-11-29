@@ -145,6 +145,32 @@ public func _capnpBytes(_ data: DataReader) -> [UInt8] {
     return copy
 }
 
+// Size helpers for generated code: the words `capnpMessage()` will allocate, computed from a
+// value before building it, so it encodes in one pass. They mirror the builder's layout
+// (`ListBuilder.linkList`, `Builder.setBlob`), and wrap instead of trapping; a wrong size only
+// costs a second pass.
+
+/// The words a text of `byteCount` UTF-8 bytes takes, with its NUL.
+@inlinable public func _capnpTextWords(_ byteCount: Int) -> UInt64 { (UInt64(byteCount) &+ 8) / 8 }
+
+/// The words a data blob of `byteCount` bytes takes.
+@inlinable public func _capnpDataWords(_ byteCount: Int) -> UInt64 { (UInt64(byteCount) &+ 7) / 8 }
+
+/// The body words of a list of `count` elements of `bits` bits each, pointers excluded.
+@inlinable public func _capnpListWords(_ count: Int, bits: Int) -> UInt64 {
+    (UInt64(count) &* UInt64(bits) &+ 63) / 64
+}
+
+/// The framed size of a single-segment message whose root and objects take `words` words:
+/// the 16-byte header and root pointer, then the words. Throws `.messageTooLarge` past what
+/// any builder can use (`builderCapacity(byteCount: .max)`: 4 GiB, or 268,435,448 bytes on a
+/// 32-bit target), so a huge value fails as building it would, without trapping.
+@inlinable public func _capnpMessageCapacity(words: UInt64) throws(BuildError) -> Int {
+    let ceiling = min(Int.max / 64, 1 << 29) * 8
+    guard words <= UInt64(ceiling - 16) / 8 else { throw .messageTooLarge }
+    return 16 + Int(words) * 8
+}
+
 // Decoding helpers for generated code: copy a list view's elements into an array.
 
 /// The elements of a primitive list.

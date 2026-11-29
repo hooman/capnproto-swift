@@ -220,6 +220,7 @@ extension SwiftGenerator {
         var stored: [String] = []  // compared and hashed, in field order
         var decode: [String] = []
         var encode: [String] = []
+        var size: [String] = []  // mirrors `encode`: the words its objects take
         for field in node.fields where field.discriminant == UInt16.max {
             try member(field)
             let id = try identifier(field.name)
@@ -234,6 +235,7 @@ extension SwiftGenerator {
                     "do {", "    var group = b.\(id)()",
                     "    self.\(id)._capnpBuild(into: &group, depth: depth)", "}",
                 ]
+                size.append("words &+= self.\(id)._capnpContentWords(depth: depth)")
                 continue
             }
             switch field.type {
@@ -273,6 +275,8 @@ extension SwiftGenerator {
                 encode.append(
                     "if !self.\(id).isEmpty { b.\(try identifier("set" + upper))(self.\(id).\(isText ? "utf8Span" : "span")) }"
                 )
+                size.append(
+                    "if !self.\(id).isEmpty { words &+= \(blobWords(isText, "self.\(id)")) }")
             case .structure(let typeID):
                 let type = try qualifiedValueName(typeID)
                 if boxed(field, in: node, cycles: cycles) {
@@ -300,6 +304,7 @@ extension SwiftGenerator {
                     "    }",
                     "}",
                 ]
+                size += try structSize(typeID, value: "self.\(id)")
             case .list(let element):
                 let type = try listType(element)
                 if let (enumID, levels) = enumList(element) {
@@ -322,6 +327,7 @@ extension SwiftGenerator {
                     )
                     encode += try listFieldEncode(
                         element, value: "self.\(raw)", init: try identifier("init" + upper))
+                    size += try listFieldSize(element, value: "self.\(raw)")
                     continue
                 }
                 let empty = type == "Int" ? "0" : "[]"
@@ -342,6 +348,7 @@ extension SwiftGenerator {
                 }
                 encode += try listFieldEncode(
                     element, value: "self.\(id)", init: try identifier("init" + upper))
+                size += try listFieldSize(element, value: "self.\(id)")
             case .unsupported(let kind):
                 throw CompilerFailure("unsupported field type \(kind)")
             }
@@ -354,6 +361,7 @@ extension SwiftGenerator {
             nested.insert("Which")
             decode += try unionDecode(node, assign: "self.which")
             encode += try unionEncode(node, value: "self.which")
+            size += try unionSize(node, value: "self.which")
         }
         for child in children(of: node.id) where child.kind == 1 {
             guard nested.insert(try valueName(child)).inserted else {
@@ -381,7 +389,11 @@ extension SwiftGenerator {
         ]
         lines += encode.map { "        " + $0 }
         lines.append("    }")
-        if !node.group { lines += messageMethods(reader: reader, builder: builder) }
+        lines += contentWords(size)
+        if !node.group {
+            lines += messageMethods(
+                reader: reader, builder: builder, words: try structWords(node.id))
+        }
         lines += equality(stored)
         lines.append("}")
         return lines
@@ -399,7 +411,140 @@ extension SwiftGenerator {
         ]
     }
 
-    func messageMethods(reader: String, builder: String) -> [String] {
+    // MARK: - Sizes (one-pass encode)
+
+    /// Words a struct of type `id` takes in its parent: its data and pointer sections.
+    func structWords(_ id: UInt64) throws -> Int {
+        guard let node = request.nodes[id] else {
+            throw CompilerFailure("struct \(id) is missing from the request")
+        }
+        return Int(node.dataWords) + Int(node.pointerCount)
+    }
+
+    /// The words a text (with its NUL) or data blob of `value` takes.
+    func blobWords(_ isText: Bool, _ value: String) -> String {
+        isText
+            ? "CapnpValues._capnpTextWords(\(value).utf8.count)"
+            : "CapnpValues._capnpDataWords(\(value).count)"
+    }
+
+    /// `_capnpContentWords(depth:)`: the words of every object this value's pointers reach,
+    /// not its own sections, exactly as `_capnpBuild` allocates them, depth guards included.
+    func contentWords(_ size: [String]) -> [String] {
+        guard !size.isEmpty else {
+            return ["    public func _capnpContentWords(depth: Int) -> UInt64 { 0 }"]
+        }
+        return [
+            "    public func _capnpContentWords(depth: Int) -> UInt64 {",
+            "        var words: UInt64 = 0",
+        ]
+            + size.map { "        " + $0 } + ["        return words", "    }"]
+    }
+
+    /// Statements counting the optional struct `value` of type `id`, as `_capnpBuild` writes it.
+    func structSize(_ id: UInt64, value: String) throws -> [String] {
+        [
+            "if let value = \(value) {",
+            "    words &+= \(try structWords(id))",
+            "    if depth < CapnpValues._capnpValueDepthLimit {",
+            "        words &+= value._capnpContentWords(depth: depth + 1)",
+            "    }",
+            "}",
+        ]
+    }
+
+    /// Bits per element of a list that holds no pointers, or nil for a pointer list.
+    func elementBits(_ element: FieldType) -> Int? {
+        switch element {
+        case .scalar(let scalar):
+            return [0, 1, 8, 16, 32, 64, 8, 16, 32, 64, 32, 64][Int(scalar.rawValue)]
+        case .enumeration: return 16
+        default: return nil
+        }
+    }
+
+    /// Statements counting the list field `value`, as `listFieldEncode` writes it.
+    func listFieldSize(_ element: FieldType, value: String) throws -> [String] {
+        if case .scalar(.void) = element { return [] }  // a Void list has no body
+        return ["if !\(value).isEmpty {", "    let value0 = \(value)"]
+            + (try listSize(element, level: 0)).map { "    " + $0 } + ["}"]
+    }
+
+    /// Statements counting the list `value<level>` and what its elements reach, as
+    /// `listElements` writes them.
+    func listSize(_ element: FieldType, level: Int) throws -> [String] {
+        let (value, i) = ("value\(level)", "index\(level)")
+        if let bits = elementBits(element) {
+            return ["words &+= CapnpValues._capnpListWords(\(value).count, bits: \(bits))"]
+        }
+        switch element {
+        case .text, .data:
+            let isText: Bool
+            if case .text = element { isText = true } else { isText = false }
+            return [
+                "words &+= UInt64(\(value).count)",
+                "for \(i) in \(value).indices { words &+= \(blobWords(isText, "\(value)[\(i)]")) }",
+            ]
+        case .structure(let id):
+            return [
+                "words &+= 1 &+ UInt64(\(value).count) &* \(try structWords(id))",
+                "if depth + \(level + 2) <= CapnpValues._capnpValueDepthLimit {",
+                "    for \(i) in \(value).indices {",
+                "        words &+= \(value)[\(i)]._capnpContentWords(depth: depth + \(level + 2))",
+                "    }",
+                "}",
+            ]
+        case .list(let inner):
+            var lines = ["words &+= UInt64(\(value).count)"]
+            if case .scalar(.void) = inner { return lines }
+            lines += [
+                "for \(i) in \(value).indices {", "    let value\(level + 1) = \(value)[\(i)]",
+            ]
+            lines += try listSize(inner, level: level + 1).map { "    " + $0 }
+            lines.append("}")
+            return lines
+        case .scalar, .enumeration: return []  // handled by elementBits
+        case .unsupported(let kind): throw CompilerFailure("unsupported field type \(kind)")
+        }
+    }
+
+    /// Statements counting the union value `value`, as `unionEncode` writes it. Members with
+    /// no pointer take no words.
+    func unionSize(_ node: SchemaNode, value: String) throws -> [String] {
+        var cases: [String] = []
+        for field in node.fields where field.discriminant != UInt16.max {
+            let id = try identifier(field.name)
+            if field.groupID != nil {
+                cases += [
+                    "case .\(id)(let member):",
+                    "    words &+= member._capnpContentWords(depth: depth)",
+                ]
+                continue
+            }
+            switch field.type {
+            case .text, .data:
+                let isText: Bool
+                if case .text = field.type { isText = true } else { isText = false }
+                cases += [
+                    "case .\(id)(let member):",
+                    "    if !member.isEmpty { words &+= \(blobWords(isText, "member")) }",
+                ]
+            case .structure(let typeID):
+                cases.append("case .\(id)(let member):")
+                cases += try structSize(typeID, value: "member").map { "    " + $0 }
+            case .list(let element):
+                let counted = try listFieldSize(element, value: "member")
+                guard !counted.isEmpty else { continue }
+                cases.append("case .\(id)(let member):")
+                cases += counted.map { "    " + $0 }
+            default: continue
+            }
+        }
+        guard !cases.isEmpty else { return [] }
+        return ["switch \(value) {"] + cases + ["default: break", "}"]
+    }
+
+    func messageMethods(reader: String, builder: String, words: Int) -> [String] {
         [
             "    /// Decode the first message in `framed`. Throws the first read error, including",
             "    /// `.nestingLimit` for a value deeper than 64 levels, whatever `options` allows.",
@@ -412,10 +557,16 @@ extension SwiftGenerator {
             "        guard error == .none else { throw error }",
             "        self = value",
             "    }",
-            "    /// Encode as a framed, single-segment message. Throws the first build error, such",
-            "    /// as `.nestingLimit` for a value deeper than 64 levels.",
+            "    /// The exact byte count `capnpMessage()` returns, computed from the value before any",
+            "    /// building. Throws `.messageTooLarge` for a message no builder can hold.",
+            "    public func _capnpEncodedByteCount() throws(CapnpRuntime.BuildError) -> Int {",
+            "        try CapnpValues._capnpMessageCapacity(words: \(words) &+ _capnpContentWords(depth: 1))",
+            "    }",
+            "    /// Encode as a framed, single-segment message, in one pass into storage of the exact",
+            "    /// size. Throws the first build error, such as `.nestingLimit` for a value deeper than",
+            "    /// 64 levels.",
             "    public func capnpMessage() throws(CapnpRuntime.BuildError) -> [UInt8] {",
-            "        var capacity = 256",
+            "        var capacity = try _capnpEncodedByteCount()",
             "        for _ in 0..<2 {",
             "            var storage = [UInt8](repeating: 0, count: capacity)",
             "            var required = 0",
@@ -430,9 +581,9 @@ extension SwiftGenerator {
             "                error = message.error",
             "                required = message.requiredByteCount",
             "            }",
-            "            if error == .none { return Array(storage[0..<required]) }",
+            "            if error == .none { return required == capacity ? storage : Array(storage[0..<required]) }",
             "            guard error == .outOfSpace else { throw error }",
-            "            capacity = required  // exact: the second pass fits",
+            "            capacity = required  // a size walk that fell short; the second pass fits",
             "        }",
             "        throw .outOfSpace",
             "    }",
@@ -767,7 +918,9 @@ extension SwiftGenerator {
             "    public func _capnpBuild(into b: inout \(builder), depth: Int) {",
         ]
         lines += try unionEncode(node, value: "self").map { "        " + $0 }
-        lines += ["    }", "}"]
+        lines.append("    }")
+        lines += contentWords(try unionSize(node, value: "self"))
+        lines.append("}")
         return lines
     }
 }

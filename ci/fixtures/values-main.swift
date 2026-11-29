@@ -49,7 +49,8 @@ func round<T: Hashable>(
     let value = try decode(bytes.span.bytes)
     let encoded = try encode(value)
     let predicted = try size(value)
-    precondition(predicted == encoded.count, "predicted \(predicted) bytes, encoded \(encoded.count)")
+    precondition(
+        predicted == encoded.count, "predicted \(predicted) bytes, encoded \(encoded.count)")
     let again = try decode(encoded.span.bytes)
     precondition(again == value, "a value differs from itself decoded from its own encoding")
     precondition(again.hashValue == value.hashValue, "equal values hash differently")
@@ -212,13 +213,19 @@ func keys() throws {
     // Sizes: the predicted size is the encoded size, through every allocation rule (empty
     // inner lists, an empty inner struct list's tag word, empty text and data elements, an
     // empty union text written as its tag only, groups, named unions, cycles, enum lists).
-    func sized<T>(_ value: T, _ size: (T) throws(BuildError) -> Int, _ encode: (T) throws(BuildError) -> [UInt8]) throws {
+    func sized<T>(
+        _ value: T, _ size: (T) throws(BuildError) -> Int,
+        _ encode: (T) throws(BuildError) -> [UInt8]
+    ) throws {
         let predicted = try size(value)
         let encoded = try encode(value)
-        precondition(predicted == encoded.count, "predicted \(predicted) bytes, encoded \(encoded.count)")
+        precondition(
+            predicted == encoded.count, "predicted \(predicted) bytes, encoded \(encoded.count)")
     }
     func sizedNode(_ n: V.Node) throws {
-        try sized(n, { v throws(BuildError) in try v._capnpEncodedByteCount() }, { v throws(BuildError) in try v.capnpMessage() })
+        try sized(
+            n, { v throws(BuildError) in try v._capnpEncodedByteCount() },
+            { v throws(BuildError) in try v.capnpMessage() })
     }
     try sizedNode(V.Node())
     var shapes = V.Node()
@@ -234,16 +241,24 @@ func keys() throws {
     shapes.next = tree
     shapes.owner = owner
     try sizedNode(shapes)
-    for which: V.Node.Which in [.leaf, .weight(2.5), .child(nil), .child(leaf), .tags([]), .tags(["", "t"]), .label(""), .label("12345678")] {
+    for which: V.Node.Which in [
+        .leaf, .weight(2.5), .child(nil), .child(leaf), .tags([]), .tags(["", "t"]), .label(""),
+        .label("12345678"),
+    ] {
         var n = shapes
         n.which = which
         try sizedNode(n)
     }
-    try sized(chain(63), { v throws(BuildError) in try v._capnpEncodedByteCount() }, { v throws(BuildError) in try v.capnpMessage() })
-    try sized(E.Palette(), { v throws(BuildError) in try v._capnpEncodedByteCount() }, { v throws(BuildError) in try v.capnpMessage() })
+    try sized(
+        chain(63), { v throws(BuildError) in try v._capnpEncodedByteCount() },
+        { v throws(BuildError) in try v.capnpMessage() })
+    try sized(
+        E.Palette(), { v throws(BuildError) in try v._capnpEncodedByteCount() },
+        { v throws(BuildError) in try v.capnpMessage() })
     // The size of a message no builder can hold is .messageTooLarge, not a trap or a wrap.
     let ceiling = min(Int.max / 64, 1 << 29) * 8  // builderCapacity(byteCount: .max)
-    precondition(try CapnpValues._capnpMessageCapacity(words: UInt64(ceiling - 16) / 8) == ceiling)
+    let fits = try CapnpValues._capnpMessageCapacity(words: UInt64(ceiling - 16) / 8)
+    precondition(fits == ceiling)
     for words in [UInt64(ceiling - 16) / 8 + 1, UInt64(Int.max), UInt64.max] {
         do {
             _ = try CapnpValues._capnpMessageCapacity(words: words)
