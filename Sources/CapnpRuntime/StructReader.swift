@@ -4,9 +4,9 @@
 
 /// A borrowed struct data/pointer view. Missing fields read their schema defaults.
 public struct StructReader: ~Escapable, ~Sendable {
-    let context: ReadContext
-    let dataStartByte: Int
-    let dataSizeBits: Int
+    @usableFromInline let context: ReadContext
+    @usableFromInline let dataStartByte: Int
+    @usableFromInline let dataSizeBits: Int
     let ptrStartByte: Int
     let ptrCount: Int
     let segmentID: UInt32
@@ -29,7 +29,7 @@ public struct StructReader: ~Escapable, ~Sendable {
 
     /// Read an offset measured in units of T (bits for Bool), applying the schema XOR mask.
     /// A field not wholly present in the data section returns its default.
-    public func data<T: CapnpPrimitive>(at offset: Int, default value: T) -> T {
+    @inlinable public func data<T: CapnpPrimitive>(at offset: Int, default value: T) -> T {
         let width = T.sizeInBits
         // Divide before multiplying the field offset to avoid overflow on invalid offsets.
         guard width > 0, offset >= 0, dataSizeBits >= width,

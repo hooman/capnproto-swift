@@ -9,12 +9,12 @@
 /// `.invalidIndex` and returns the default (zero, an empty view, or a null pointer). The typed
 /// lists (``CapnpList``, ``PrimitiveList``, ``EnumList``, ``VoidList``) index through it.
 public struct ListReader: ~Escapable, ~Sendable {
-    let context: ReadContext
-    let startByte: Int
+    @usableFromInline let context: ReadContext
+    @usableFromInline let startByte: Int
     /// The number of elements.
     public let count: Int
-    let stepBits: Int
-    let dataBits: Int
+    @usableFromInline let stepBits: Int
+    @usableFromInline let dataBits: Int
     let pointerCount: Int
     let encoding: ElementSize
     let segmentID: UInt32
@@ -43,7 +43,7 @@ public struct ListReader: ~Escapable, ~Sendable {
     }
 
     /// Scalar element `index`, or `value` (see the type's contract).
-    public func data<T: CapnpPrimitive>(at index: Int, default value: T) -> T {
+    @inlinable public func data<T: CapnpPrimitive>(at index: Int, default value: T) -> T {
         guard index >= 0, index < count else {
             context.report(.invalidIndex)
             return value
@@ -123,7 +123,9 @@ extension CapnpStructReader where Self: ~Escapable {
     public static var listElementEncoding: ElementSize { .inlineComposite }
 
     @_lifetime(copy list)
-    public static func decodeElement(from list: borrowing ListReader, at index: Int) -> Self {
+    @inlinable public static func decodeElement(from list: borrowing ListReader, at index: Int)
+        -> Self
+    {
         Self(list.structure(at: index))
     }
 }
@@ -133,15 +135,15 @@ extension CapnpStructReader where Self: ~Escapable {
 public struct CapnpList<Element: CapnpListElement & ~Escapable>:
     ~Escapable, ~Sendable, CapnpListElement
 {
-    let reader: ListReader
+    @usableFromInline let reader: ListReader
 
     @_lifetime(copy reader)
-    public init(_ reader: consuming ListReader) {
+    @inlinable public init(_ reader: consuming ListReader) {
         self.reader = reader
     }
 
     /// The number of elements.
-    public var count: Int { reader.count }
+    @inlinable public var count: Int { reader.count }
 
     /// The runtime view this list wraps, for generated code (copy from reader).
     public var _capnpListReader: ListReader {
@@ -149,7 +151,7 @@ public struct CapnpList<Element: CapnpListElement & ~Escapable>:
     }
 
     /// Element `index`; an index out of range records `.invalidIndex` (``ListReader``).
-    public subscript(index: Int) -> Element {
+    @inlinable public subscript(index: Int) -> Element {
         @_lifetime(copy self)
         get { Element.decodeElement(from: reader, at: index) }
     }
@@ -157,65 +159,71 @@ public struct CapnpList<Element: CapnpListElement & ~Escapable>:
     public static var listElementEncoding: ElementSize { .pointer }
 
     @_lifetime(copy list)
-    public static func decodeElement(from list: borrowing ListReader, at index: Int) -> Self {
+    @inlinable public static func decodeElement(from list: borrowing ListReader, at index: Int)
+        -> Self
+    {
         Self(list.pointer(at: index).list(of: Element.listElementEncoding))
     }
 }
 
 /// Indexed view of `List(Void)`; indexing validates bounds without loading payload bytes.
 public struct VoidList: ~Escapable, ~Sendable, CapnpListElement {
-    let reader: ListReader
+    @usableFromInline let reader: ListReader
 
     @_lifetime(copy reader)
-    public init(_ reader: consuming ListReader) {
+    @inlinable public init(_ reader: consuming ListReader) {
         self.reader = reader
     }
 
     /// The number of elements.
-    public var count: Int { reader.count }
+    @inlinable public var count: Int { reader.count }
 
     /// The runtime view this list wraps, for generated code (copy from reader).
     public var _capnpListReader: ListReader {
         @_lifetime(copy self) get { reader }
     }
     /// Element `index`; an index out of range records `.invalidIndex` (``ListReader``).
-    public subscript(index: Int) -> Void { reader.void(at: index) }
+    @inlinable public subscript(index: Int) -> Void { reader.void(at: index) }
 
     public static var listElementEncoding: ElementSize { .pointer }
 
     @_lifetime(copy list)
-    public static func decodeElement(from list: borrowing ListReader, at index: Int) -> Self {
+    @inlinable public static func decodeElement(from list: borrowing ListReader, at index: Int)
+        -> Self
+    {
         Self(list.pointer(at: index).list(of: .void))
     }
 }
 
 /// By-value lists specialize at their concrete primitive element type.
 public struct PrimitiveList<Element: CapnpPrimitive>: ~Escapable, ~Sendable, CapnpListElement {
-    let reader: ListReader
-    let zero: Element
+    @usableFromInline let reader: ListReader
+    @usableFromInline let zero: Element
 
     /// Supply the element type's zero value, not a field default: primitive list elements
     /// have no schema XOR mask. A nonzero value would alter every decoded element.
     @_lifetime(copy reader)
-    public init(_ reader: consuming ListReader, zero: Element = Element.zero) {
+    @inlinable public init(_ reader: consuming ListReader, zero: Element = Element.zero) {
         self.reader = reader
         self.zero = zero
     }
 
     /// The number of elements.
-    public var count: Int { reader.count }
+    @inlinable public var count: Int { reader.count }
 
     /// The runtime view this list wraps, for generated code (copy from reader).
     public var _capnpListReader: ListReader {
         @_lifetime(copy self) get { reader }
     }
     /// Element `index`; an index out of range records `.invalidIndex` (``ListReader``).
-    public subscript(index: Int) -> Element { reader.data(at: index, default: zero) }
+    @inlinable public subscript(index: Int) -> Element { reader.data(at: index, default: zero) }
 
     public static var listElementEncoding: ElementSize { .pointer }
 
     @_lifetime(copy list)
-    public static func decodeElement(from list: borrowing ListReader, at index: Int) -> Self {
+    @inlinable public static func decodeElement(from list: borrowing ListReader, at index: Int)
+        -> Self
+    {
         Self(list.pointer(at: index).list(of: Element.listElementSize))
     }
 }
@@ -234,15 +242,15 @@ public protocol CapnpEnum: RawRepresentable where RawValue == UInt16 {}
 /// writer can send; ``raw(at:)`` returns the ordinal itself so it can still be logged or
 /// forwarded. List elements carry no schema default.
 public struct EnumList<Element: CapnpEnum>: ~Escapable, ~Sendable, CapnpListElement {
-    let reader: ListReader
+    @usableFromInline let reader: ListReader
 
     @_lifetime(copy reader)
-    public init(_ reader: consuming ListReader) {
+    @inlinable public init(_ reader: consuming ListReader) {
         self.reader = reader
     }
 
     /// The number of elements.
-    public var count: Int { reader.count }
+    @inlinable public var count: Int { reader.count }
 
     /// The runtime view this list wraps, for generated code (copy from reader).
     public var _capnpListReader: ListReader {
@@ -250,15 +258,19 @@ public struct EnumList<Element: CapnpEnum>: ~Escapable, ~Sendable, CapnpListElem
     }
 
     /// The enumerant at `index`, or `nil` for an ordinal this schema version does not know.
-    public subscript(index: Int) -> Element? { Element(rawValue: raw(at: index)) }
+    @inlinable public subscript(index: Int) -> Element? { Element(rawValue: raw(at: index)) }
 
     /// The ordinal at `index`, including ordinals this schema version does not know.
-    public func raw(at index: Int) -> UInt16 { reader.data(at: index, default: UInt16(0)) }
+    @inlinable public func raw(at index: Int) -> UInt16 {
+        reader.data(at: index, default: UInt16(0))
+    }
 
     public static var listElementEncoding: ElementSize { .pointer }
 
     @_lifetime(copy list)
-    public static func decodeElement(from list: borrowing ListReader, at index: Int) -> Self {
+    @inlinable public static func decodeElement(from list: borrowing ListReader, at index: Int)
+        -> Self
+    {
         Self(list.pointer(at: index).list(of: .twoBytes))
     }
 }
