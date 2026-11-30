@@ -15,7 +15,7 @@ Copying a view copies positions and lifetime dependencies, not the message or li
 This is deliberate: computed properties and borrow accessors on noncopyable views still
 synthesize coroutine allocator calls on verified Swift 6.4.x and `main` toolchains.
 Copyable views compile without those allocator references and keep the compiler-enforced
-lifetime proof. Arena ownership remains unique. The 38-fixture `ci/check-compile-fail.py`
+lifetime proof. Arena ownership remains unique. The 49-fixture `ci/check-compile-fail.py`
 suite guards lifetime, noncopyability, non-`Sendable`, and strict memory safety contracts.
 
 ## Wire access
@@ -264,8 +264,9 @@ decode into one. The cap bounds levels, not bytes: a decoding level's frame grow
 struct's size, so 64 levels of `values.capnp`'s `Node` need 128-192 KiB of stack on full Wasm
 and 192-256 KiB on Embedded Wasm (64 levels of a small struct fit 64 KiB); `check-wasm.py`
 runs both at a pinned 256 KiB. A small device lowers `ReaderOptions.nestingLimit`, which the
-reader enforces first. `capnpMessage()` builds into a 256-byte guess and retries once at
-`requiredByteCount`. The oracle: every oracle message of four fixtures decodes and re-encodes
+reader enforces first. `capnpMessage()` computes the exact size from the value
+(`_capnpEncodedByteCount()`) and encodes once into storage of that size; a second pass at
+`requiredByteCount` runs only if that size walk fell short. The oracle: every oracle message of four fixtures decodes and re-encodes
 canonical-equal to the C++ encoding, with every unreached word zero; values run on Wasm,
 full and Embedded, byte-identical to the host.
 
@@ -279,7 +280,7 @@ malformed traversal, and the builder answer key (hand-computed frames, re-initia
 out-of-space sweep with guard bytes at aligned and unaligned offsets, limits). `ci/check-readers.py` uses the upstream C++ compiler for end-to-end
 fixtures, unpacks the committed `capnp encode --packed` form of each oracle message and
 requires it to equal the unpacked encoding byte for byte, runs output-boundary hardening tests (lexical/symlink escapes, collisions, and
-read-only rollback), delegates the 38-fixture `ci/check-compile-fail.py` suite, and
+read-only rollback), delegates the 49-fixture `ci/check-compile-fail.py` suite, and
 compiles generated readers against a separately compiled Embedded runtime.
 `ci/check-cross.py` roots that generated path in an exported C function, `ci/check-link.sh`
 links a bare-metal ARMv7E-M firmware image against `stubs.c` only and reports both ELF
