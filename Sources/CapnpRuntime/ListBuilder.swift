@@ -1,7 +1,7 @@
 // List, text and data builders (ARCHITECTURE.md, "Builders"). A list is allocated in one piece by
 // `Builder.linkList`, which checks every size before multiplying: counts and inline-composite
 // word totals are limited to 2^29 - 1 (`.listTooLong`), and byte sizes that would overflow an
-// `Int` on a 32-bit target are `.outOfSpace`, never a trap. Text is a byte list with its NUL;
+// `Int` on a 32-bit target are `.messageTooLarge`, never a trap. Text is a byte list with its NUL;
 // data has none. Element views borrow their list exclusively, as struct views borrow their
 // parent. A list costs one nesting level and a struct element another, as in the reader, so
 // anything built stays readable at the default nesting limit.
