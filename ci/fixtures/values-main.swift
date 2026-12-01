@@ -1,6 +1,7 @@
-// Host driver for owned value types (D-19), written against the intended generated API before
-// the generator change (answer key). ci/check-readers.py compiles it with the readers, builders
-// and values files of readers.capnp, builders.capnp, enums.capnp and values.capnp, and holds
+// Host driver for owned value types (ARCHITECTURE.md, "Owned value types"), written against the
+// intended generated API before the generator change (answer key). ci/check-readers.py compiles
+// it with the readers, builders and values files of readers.capnp, builders.capnp, enums.capnp
+// and values.capnp, and holds
 // the expected results.
 //
 // Arguments:

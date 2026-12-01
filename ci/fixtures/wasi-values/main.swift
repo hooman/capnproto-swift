@@ -1,5 +1,6 @@
-// WASI driver for owned value types (D-19) on a 32-bit target, full and Embedded Swift
-// (allocation allowed), linked with a 256 KiB stack. stdin is one mode byte, then a message:
+// WASI driver for owned value types (ARCHITECTURE.md, "Owned value types") on a 32-bit target,
+// full and Embedded Swift (allocation allowed), linked with a 256 KiB stack. stdin is one mode
+// byte, then a message:
 // - `E`: a framed readers.capnp Example. Decode it into a value, encode it, check the encoding
 //   decodes back to an equal value with an equal hash, and print the encoding in hex;
 //   ci/check-wasm.py requires it to equal the host's, byte for byte.

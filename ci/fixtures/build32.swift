@@ -1,8 +1,9 @@
-// The 32-bit builder suite (D-18 item 1), shared like edges32.swift by the WASI driver and the
-// bare-metal QEMU driver, so Wasm32, Cortex-M4 and RV32 build with a 32-bit Int. It repeats
-// the host answer key's layouts (Tests/CapnpRuntimeTests/BuilderTests.swift) and INVARIANT 7's
-// checks: the out-of-space sweep with guard bytes, writes after a failure, the nesting limit
-// and invalid sizes. Storage is InlineArray, with no array literals: this file compiles with
+// The 32-bit builder suite (ARCHITECTURE.md, "Builders"), shared like edges32.swift by the WASI
+// driver and the bare-metal QEMU driver, so Wasm32, Cortex-M4 and RV32 build with a 32-bit Int.
+// It repeats the host answer key's layouts (Tests/CapnpRuntimeTests/BuilderTests.swift) and the
+// builder bounds checks: the out-of-space sweep with guard bytes, writes after a failure, the
+// nesting limit and invalid sizes. Storage is InlineArray, with no array literals: this file
+// compiles with
 // -no-allocations in the QEMU image. Returns the check count; a failed precondition traps.
 
 import CapnpRuntime

@@ -7,8 +7,8 @@
    -static-stdlib). Inspect each ELF with llvm-objdump and require the expected
    machine format with NO PT_INTERP, PT_DYNAMIC, or DT_NEEDED entries.
    Note: full-Swift static Linux binaries link libswiftCore and musl (which
-   allocate and use threads); static linking is distinct from INVARIANT 2
-   (-no-allocations).
+   allocate and use threads); static linking is distinct from allocation-free
+   Embedded builds (ARCHITECTURE.md, "Revisiting implementation choices").
 2. Execution. Run all 9 C++-encoded oracle messages from a check-readers.py work
    directory directly on matching native Linux or inside a minimal FROM scratch
    Docker container (with --init and a bounded timeout), requiring host-identical

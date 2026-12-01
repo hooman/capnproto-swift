@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Check concrete runtime and generated-reader paths across an Embedded module boundary.
 Compile with -no-allocations, audit allocator symbols, and reject an allocating control.
-With --values, also compile owned value types (D-19) for the target, Embedded with allocation
-allowed: they must reference no Unicode tables (equality compares text by UTF-8 bytes), and
--no-allocations must reject them, which is why they stay out of every such unit (INVARIANT 8).
+With --values, also compile owned value types (ARCHITECTURE.md, "Owned value types") for the
+target, Embedded with allocation allowed: they must reference no Unicode tables (equality compares
+text by UTF-8 bytes), and -no-allocations must reject them, which is why they stay out of every
+such unit.
 This checks target compilation only; it does not link firmware or execute on hardware.
 """
 import argparse

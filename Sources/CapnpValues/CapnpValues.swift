@@ -1,7 +1,7 @@
-// Support for generated owned value types (D-19): plain `Sendable`, `Hashable` Swift structs
-// that `capnpc-swift-values` generates beside each schema's readers and builders, into
-// `X.capnp.values.swift`. This module allocates (`String`, `Array`, boxes) and so is never part
-// of a `-no-allocations` build; `CapnpRuntime` stays allocation-free (INVARIANTS 2 and 8).
+// Support for generated owned value types (ARCHITECTURE.md, "Owned value types"): plain
+// `Sendable`, `Hashable` Swift structs that `capnpc-swift-values` generates beside each schema's
+// readers and builders, into `X.capnp.values.swift`. This module allocates (`String`, `Array`,
+// boxes) and so is never part of a `-no-allocations` build; `CapnpRuntime` stays allocation-free.
 // Everything here is public for generated code, which lives in the user's module.
 
 public import CapnpRuntime
@@ -118,8 +118,9 @@ extension CapnpBox: CapnpWireEquatable {
     }
 }
 
-// Enum fields keep their raw value (D-19 Q4), so an enumerant from a newer schema survives.
-// The typed views map through these; setting `nil` keeps the raw value at that position.
+// Enum fields keep their raw value (ARCHITECTURE.md, "Owned value types"), so an enumerant from
+// a newer schema survives. The typed views map through these; setting `nil` keeps the raw value
+// at that position.
 
 /// The typed view of a raw enum list.
 @inlinable public func _capnpEnums<Element: CapnpEnum>(_ raw: [UInt16]) -> [Element?] {

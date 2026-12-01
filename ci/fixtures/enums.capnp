@@ -1,4 +1,4 @@
-# Enums (D-17 item 2): top-level, nested, imported and out-of-order declarations; fields with
+# Enums (ARCHITECTURE.md, "Generator"): top-level, nested, imported and out-of-order declarations; fields with
 # and without defaults, in unions and groups; lists and lists of lists. enums-newer.capnp is
 # a newer twin used to encode ordinals this schema does not know.
 @0xe0e5000000000001;

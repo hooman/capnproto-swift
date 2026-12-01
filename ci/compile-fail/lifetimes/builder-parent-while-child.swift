@@ -3,7 +3,7 @@
 import CapnpRuntime
 
 // A child view borrows its parent exclusively: writing the parent while the child lives
-// is an aliased mutation (D-18, Q2).
+// is an aliased mutation (ARCHITECTURE.md, "Builders").
 private func bad(_ storage: consuming MutableRawSpan) {
     var message = MessageBuilder(storage: storage)
     var root = message.initRoot(dataWords: 1, pointerCount: 1)

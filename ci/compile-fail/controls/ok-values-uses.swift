@@ -3,9 +3,10 @@
 
 import CapnpRuntime
 
-// The positive control for owned value types (D-19), against readers.capnp: unlike a reader
-// view (concurrency/gen-sendable-reader.swift, lifetimes/escape-*.swift), a value decoded from
-// a message can be returned, stored, and sent to an actor and another task.
+// The positive control for owned value types (ARCHITECTURE.md, "Owned value types"), against
+// readers.capnp: unlike a reader view (concurrency/gen-sendable-reader.swift,
+// lifetimes/escape-*.swift), a value decoded from a message can be returned, stored, and sent to
+// an actor and another task.
 
 actor Directory {
     var examples: [Capnp_9eb32e19f86f3a01.Example] = []

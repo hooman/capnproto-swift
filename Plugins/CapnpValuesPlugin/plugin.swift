@@ -1,8 +1,8 @@
-// SwiftPM build-tool plugin for owned value types (D-19): like CapnpGeneratorPlugin, but it runs
-// capnpc-swift-values, which writes each schema's readers and builders and, beside them,
-// `X.capnp.values.swift`. A target using it allocates, so it is never an Embedded
-// -no-allocations target; firmware uses CapnpGeneratorPlugin. A plugin can't share code with
-// another, so this is CapnpGeneratorPlugin's source with the tool, outputs and messages
+// SwiftPM build-tool plugin for owned value types (ARCHITECTURE.md, "Owned value types"): like
+// CapnpGeneratorPlugin, but it runs capnpc-swift-values, which writes each schema's readers and
+// builders and, beside them, `X.capnp.values.swift`. A target using it allocates, so it is never
+// an Embedded -no-allocations target; firmware uses CapnpGeneratorPlugin. A plugin can't share
+// code with another, so this is CapnpGeneratorPlugin's source with the tool, outputs and messages
 // changed: keep the two in sync.
 //
 // Consuming targets must still enable the Lifetimes experimental feature and depend on

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the CapnpValuesPlugin (owned value types, D-19) against this checkout.
+"""Check the CapnpValuesPlugin (ARCHITECTURE.md, "Owned value types") against this checkout.
 
 1. Sync: Plugins/CapnpValuesPlugin/plugin.swift must be Plugins/CapnpGeneratorPlugin/plugin.swift
    with exactly the documented changes (plugins can't share code, so the copy is checked).
@@ -30,11 +30,11 @@ for old, new in [
 // invokes capnpc-swift, which writes relative to the output directory capnp selects.
 //
 // CapnpValuesPlugin is a copy of this source for owned value types: keep the two in sync.
-//""", """// SwiftPM build-tool plugin for owned value types (D-19): like CapnpGeneratorPlugin, but it runs
-// capnpc-swift-values, which writes each schema's readers and builders and, beside them,
-// `X.capnp.values.swift`. A target using it allocates, so it is never an Embedded
-// -no-allocations target; firmware uses CapnpGeneratorPlugin. A plugin can't share code with
-// another, so this is CapnpGeneratorPlugin's source with the tool, outputs and messages
+//""", """// SwiftPM build-tool plugin for owned value types (ARCHITECTURE.md, "Owned value types"): like
+// CapnpGeneratorPlugin, but it runs capnpc-swift-values, which writes each schema's readers and
+// builders and, beside them, `X.capnp.values.swift`. A target using it allocates, so it is never
+// an Embedded -no-allocations target; firmware uses CapnpGeneratorPlugin. A plugin can't share
+// code with another, so this is CapnpGeneratorPlugin's source with the tool, outputs and messages
 // changed: keep the two in sync.
 //"""),
     ("// CapnpRuntime; a build-tool plugin", "// CapnpRuntime and CapnpValues; a build-tool plugin"),

@@ -50,9 +50,10 @@ public func capnpEmbeddedPackedProbe(
     return unsafe capnpEmbeddedProbe(UnsafeRawPointer(output), written)
 }
 
-/// Build a message into caller storage (D-18) with every scalar store, nested, zero-sized,
-/// re-initialized and cleared structs, then read it back through an Arena. Returns the root
-/// value plus the frame size on success, or UInt64.max on any build failure, so the
+/// Build a message into caller storage (ARCHITECTURE.md, "Builders") with every scalar store,
+/// nested, zero-sized, re-initialized and cleared structs, then read it back through an Arena.
+/// Returns the root value plus the frame size on success, or UInt64.max on any build failure,
+/// so the
 /// allocation audits and the firmware link cover the builder path.
 @c(capnp_embedded_builder_probe)
 public func capnpEmbeddedBuilderProbe(_ output: UnsafeMutableRawPointer, _ capacity: Int)
