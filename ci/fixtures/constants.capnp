@@ -1,5 +1,5 @@
 @0xc0c5000000000001;
-# Scalar and enum constants (D-17 item 3). IDs are explicit so the golden's ID order is fixed.
+# Scalar and enum constants (ARCHITECTURE.md, "Generator"). IDs are explicit so the golden's ID order is fixed.
 
 using L = import "enums-import.capnp";
 

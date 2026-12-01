@@ -1,8 +1,8 @@
 @0xb0b1d0e2c3a4f501;
-# Generated builders (D-18 item 2): every scalar type, non-zero defaults (true, -0.0, NaN, a
-# non-zero enum), a nested recursive struct, a non-union group, an unnamed union with void,
-# scalar, struct and group members, and a named union. No text, data or list fields: their
-# builders arrive with item 3.
+# Generated builders (ARCHITECTURE.md, "Generator"): every scalar type, non-zero defaults (true,
+# -0.0, NaN, a non-zero enum), a nested recursive struct, a non-union group, an unnamed union with
+# void, scalar, struct and group members, and a named union. No text, data or list fields: those
+# are covered by the readers.capnp builder fixture.
 
 enum Level { low @0; mid @1; high @2; }
 
