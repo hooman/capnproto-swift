@@ -1,4 +1,4 @@
-# Owned value types (D-19): shapes the other fixtures lack. A self cycle and a two-type cycle
+# Owned value types (ARCHITECTURE.md, "Owned value types"): shapes the other fixtures lack. A self cycle and a two-type cycle
 # (Node -> Owner -> Node), a cycle through a list (Node.edges -> Edge.target), an unnamed union
 # with void, float, struct, list, text and group members, a named union, enums and enum lists,
 # float defaults (NaN, -0.0) and nested lists of text, data and structs. values-newer.capnp is

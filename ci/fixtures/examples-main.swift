@@ -1,6 +1,7 @@
-// Host driver for list, text and data builders (D-18 item 3), written against the intended
-// generated API before the generator change (answer key). Each argument is `mode:path`:
-// build message `mode` of readers.capnp with generated builders and write its framed bytes.
+// Host driver for list, text and data builders (ARCHITECTURE.md, "Builders"), written against
+// the intended generated API before the generator change (answer key). Each argument is
+// `mode:path`: build message `mode` of readers.capnp with generated builders and write its
+// framed bytes.
 // ci/check-readers.py compares modes 0-2 with the 9 C++ oracle messages (the same three
 // contents at three segment sizes) in canonical form, and modes 20-24 with `capnp encode` of
 // their final content, and requires every word no pointer reaches to be zero.

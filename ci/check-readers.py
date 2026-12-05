@@ -114,7 +114,7 @@ for mode, typename, message in [(0, 'Example', b'()'), (1, 'Example', full),
         path.write_bytes(data)
         unpacked = run([host / 'verify', path, mode, args.iterations]).decode().strip()
         print(f'segments={segments}: ' + unpacked, flush=True)
-        # Packed oracle (D-17 item 4): the committed bytes are what capnp emitted when the
+        # Packed oracle (ARCHITECTURE.md, "Wire access"): the committed bytes are what capnp emitted when the
         # answer key was written, and the live encoder must still agree. The host driver
         # unpacks them, requires the result to equal the unpacked encoding byte for byte,
         # then runs the same assertions through the Embedded-shaped verify_packed entry.
@@ -337,7 +337,7 @@ run([capnp, 'compile', '-o', plugin, 'imported.capnp', 'imports.capnp'])
 run([swiftc, *flags, '-I', host, '-typecheck', work / 'imported.capnp.swift', work / 'imports.capnp.swift'])
 print('PASS: imports, recursive references, Swift keywords', flush=True)
 
-# D-17 item 0: annotation uses are skipped and annotation declarations generate nothing.
+# Annotations (ARCHITECTURE.md, "Generator"): annotation uses are skipped and annotation declarations generate nothing.
 # Output must equal the committed golden files, which came from an unannotated twin with the
 # same node IDs, and the readers must decode a C++-encoded message.
 annotated = work / 'annotated'
@@ -407,7 +407,7 @@ run([capnp, 'compile', '-o', plugin, 'enum-list-default.capnp'],
     reject=r'capnpc-swift:.*unsupported non-empty pointer default')
 print('PASS: annotations tolerated, golden output, upstream imports, interface diagnostics', flush=True)
 
-# Doc comments (D-17 item 1). capnp copies comment bytes verbatim, so a hostile schema can put
+# Doc comments (ARCHITECTURE.md, "Generator"). capnp copies comment bytes verbatim, so a hostile schema can put
 # line breaks, bidi controls, other control characters and invalid UTF-8 into sourceInfo. All of
 # it must stay inside `///` lines. The goldens were written by hand: main's output plus the
 # expected doc lines.
@@ -513,7 +513,7 @@ assert {line.strip() for line in output.splitlines() if '///' in line} == \
 print('PASS: doc comments (golden, hostile text, missing and mismatched sourceInfo)', flush=True)
 
 
-# Enums (D-17 item 2). The goldens were written by hand. Oracle messages: an empty message
+# Enums (ARCHITECTURE.md, "Generator"). The goldens were written by hand. Oracle messages: an empty message
 # (schema defaults), known values, and ordinals unknown to this schema, written with a newer
 # twin that adds enumerants. Getters return nil for an unknown ordinal; the `_capnpRaw_`
 # accessors and EnumList.raw(at:) still return it.
@@ -572,7 +572,7 @@ run([plugin], data=odd_request)
 print(f'PASS: enums (golden, 3 oracle messages, {len(enum_rejects)} diagnosed, imported tolerance)',
       flush=True)
 
-# Per-declaration verdicts for upstream test.capnp (D-17 answer key). Each top-level
+# Per-declaration verdicts for upstream test.capnp (ARCHITECTURE.md, "Generator"). Each top-level
 # declaration is generated on its own: every other top-level node is re-scoped to a copy of
 # the file node that is not requested, so references still resolve but only the chosen
 # declaration is rendered. The verdict is `ok` or the generator's first diagnostic. The
@@ -634,7 +634,7 @@ assert (corpus / 'verdicts.txt').read_bytes() == (fixture / 'golden/test-capnp-v
 print(f'PASS: test.capnp verdicts ({len(verdicts)} declarations, '
       f'{sum(v.endswith(": ok") for v in verdicts)} generate)', flush=True)
 
-# Scalar and enum constants (D-17 item 3). The golden was written by hand: main's output for a
+# Scalar and enum constants (ARCHITECTURE.md, "Generator"). The golden was written by hand: main's output for a
 # twin without the constants, plus the expected constant lines. The oracle is capnp itself:
 # `capnp eval -b` encodes a struct constant whose fields reference the scalar constants, so the
 # verifier compares floats by bit pattern; enum constants are compared by name with `capnp eval`.
@@ -707,7 +707,7 @@ print(f'PASS: constants (golden, C++ oracle bit-exact, {len(const_rejects)} diag
       flush=True)
 
 
-# Generated builders (D-18 item 2): the reverse oracle. The answer key was committed before
+# Generated builders (ARCHITECTURE.md, "Generator"): the reverse oracle. The answer key was committed before
 # the generator change: builders-main.swift is written against the intended API, and the
 # expected content is the capnp text below. Each Swift-built message must equal `capnp encode`
 # of that text in canonical form (canonicalization ignores allocation order), decode to the
@@ -831,7 +831,7 @@ print(f'PASS: generated builders (reverse oracle: {len(builder_messages)} messag
       flush=True)
 
 
-# List, text and data builders (D-18 item 3), reverse oracle. Answer key before the generator
+# List, text and data builders (ARCHITECTURE.md, "Builders"), reverse oracle. Answer key before the generator
 # change: examples-main.swift rebuilds readers.capnp's three oracle contents with generated
 # builders, and each must equal every one of the 9 C++ oracle messages (the same contents at
 # three segment sizes) in canonical form. Modes 20-24 re-set and clear text, lists and union
@@ -880,7 +880,7 @@ print(f'PASS: list, text and data builders (reverse oracle: all 9 C++ oracle mes
 #   source copies as an empty child struct and empty text and data, as C++'s setters write
 #   them: a null struct reads as an empty struct, and null text and data as empty blobs.
 # - root-old and old-fields: a New message read as Old keeps New's fields, whole and
-#   through OldBuilder.setValues (Q1: copies keep the source's sizes).
+#   through OldBuilder.setValues (copies keep the source's sizes; ARCHITECTURE.md, "Builders").
 # - union: setPick after setCount clears the union first; setChild over a child zeroes it.
 copies = work / 'copies'
 copies.mkdir()
@@ -948,15 +948,15 @@ print(f'PASS: generated copy setters ({len(jobs)} copies: generic setRoot byte-i
       f'unreachable words zero)', flush=True)
 
 
-# Owned value types (D-19). Answer key before the generator change: values-main.swift is
-# written against the intended API. capnpc-swift-values (beside capnpc-swift) generates each
-# schema's readers and builders, byte-identical to capnpc-swift's, plus `X.capnp.values.swift`;
-# capnpc-swift never emits a values file. Every message below decodes into a value that
-# encodes canonical-equal to the C++ encoding, with every unreached word zero, except where a
-# key says otherwise:
-# - a non-null empty text field comes back null (Q3 A);
+# Owned value types (ARCHITECTURE.md, "Owned value types"). Answer key before the generator
+# change: values-main.swift is written against the intended API. capnpc-swift-values (beside
+# capnpc-swift) generates each schema's readers and builders, byte-identical to capnpc-swift's,
+# plus `X.capnp.values.swift`; capnpc-swift never emits a values file. Every message below
+# decodes into a value that encodes canonical-equal to the C++ encoding, with every unreached
+# word zero, except where a key says otherwise:
+# - a non-null empty text field comes back null;
 # - a newer schema's enumerants and union member, read through older values, keep their raw
-#   values and discriminant, and the member's fields come back as defaults (Q4 A).
+#   values and discriminant, and the member's fields come back as defaults.
 values_plugin = str(Path(plugin).parent / 'capnpc-swift-values')
 owned = work / 'owned'
 owned.mkdir()

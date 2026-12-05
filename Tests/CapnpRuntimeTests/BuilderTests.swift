@@ -1,4 +1,4 @@
-// Builder answer key (D-18, build item 1), written before the builder. Every expected
+// Builder answer key (ARCHITECTURE.md, "Builders"), written before the builder. Every expected
 // frame is computed by hand from the encoding spec (capnproto doc/encoding.md):
 //
 // - Frame header word: low 32 bits = segment count - 1 (0), high 32 = segment size in words.

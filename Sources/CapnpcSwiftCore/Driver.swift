@@ -3,7 +3,8 @@
 // writing; diagnostics go to stderr. This boundary owns host allocations and filesystem
 // policy so the reader runtime remains freestanding. capnp passes plugins no arguments, so
 // the executable's name selects the output: capnpc-swift writes readers and builders, and
-// capnpc-swift-values (`capnp compile -o swift-values`) adds owned value types (D-19).
+// capnpc-swift-values (`capnp compile -o swift-values`) adds owned value types
+// (ARCHITECTURE.md, "Owned value types").
 
 import Foundation
 

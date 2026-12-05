@@ -1,17 +1,18 @@
-// Owned value types (D-19): `capnpc-swift-values` writes `X.capnp.values.swift` beside each
-// requested file's readers and builders. Each struct becomes a `Sendable`, `Hashable` Swift
-// struct with the schema's name, which decodes from its reader and encodes into its builder.
+// Owned value types (ARCHITECTURE.md, "Owned value types"): `capnpc-swift-values` writes
+// `X.capnp.values.swift` beside each requested file's readers and builders. Each struct becomes
+// a `Sendable`, `Hashable` Swift struct with the schema's name, which decodes from its reader and
+// encodes into its builder.
 // - Scalars start at the schema default. Text is `String`, data `[UInt8]`, lists arrays, and a
 //   Void list its count. Struct fields are optional (nil is null); empty text, data and lists
-//   are written as null (Q3). List elements are always written.
+//   are written as null. List elements are always written.
 // - Enum fields store the raw ordinal (`_capnpRaw_x`) under a typed view, so enumerants from a
-//   newer schema survive (Q4). An unnamed union is `which: Which`, an enum with one case per
+//   newer schema survive. An unnamed union is `which: Which`, an enum with one case per
 //   member and `.unknown(UInt16)`; a named union is an enum named for its field; other groups
 //   are nested structs named for their field.
 // - Struct fields inside a reference cycle are boxed (`CapnpBox`, or an `indirect` union case),
 //   so the types have finite size; lists need no box.
 // - Equality and hashing go through `CapnpWireEquatable`: text by UTF-8 bytes, floats by bit
-//   pattern (Q2), so two values are equal exactly when they encode the same content.
+//   pattern, so two values are equal exactly when they encode the same content.
 // - Decoding and encoding count levels as the builder does (a struct field is one level, a
 //   list one more) and stop at 64: decoding reports `.nestingLimit` on the arena, whatever the
 //   reader's options allow, so no decoded value is deep enough to overflow the stack when it

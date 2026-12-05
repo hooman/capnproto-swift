@@ -4,7 +4,7 @@
 // Builders write into a MessageBuilder; check message.error before framedBytes.
 public import CapnpRuntime
 
-/// Scalar and enum constants (D-17 item 3). IDs are explicit so the golden's ID order is fixed.
+/// Scalar and enum constants (ARCHITECTURE.md, "Generator"). IDs are explicit so the golden's ID order is fixed.
 @available(anyAppleOS 27, *)
 public enum Capnp_c0c5000000000001 {
     /// The answer.

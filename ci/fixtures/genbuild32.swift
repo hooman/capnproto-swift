@@ -1,6 +1,7 @@
-// The 32-bit generated-builder suite (D-18 item 2), mode 96 of the WASI and QEMU drivers. It
-// builds readers.capnp's Example with every generated builder method kind (scalar and union
-// setters and getters, struct init and clear, a union group, the generic initRoot) and reads
+// The 32-bit generated-builder suite (ARCHITECTURE.md, "Generator"), mode 96 of the WASI and
+// QEMU drivers. It builds readers.capnp's Example with every generated builder method kind
+// (scalar and union setters and getters, struct init and clear, a union group, the generic
+// initRoot) and reads
 // the result back with the generated reader. The QEMU image is linked with --gc-sections, so
 // this call is what keeps the generated builder code in the audited image. Returns the check
 // count; a failed precondition traps.

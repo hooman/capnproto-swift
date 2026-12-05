@@ -1,6 +1,7 @@
-// Host driver for generated builders (D-18 item 2), written against the intended generated
-// API before the generator change (answer key). Each argument is `mode:path`: build message
-// `mode` with the generated builders of builders.capnp and write its framed bytes to `path`.
+// Host driver for generated builders (ARCHITECTURE.md, "Generator"), written against the
+// intended generated API before the generator change (answer key). Each argument is `mode:path`:
+// build message `mode` with the generated builders of builders.capnp and write its framed bytes
+// to `path`.
 // ci/check-readers.py compares each with `capnp encode` of the same content in canonical form,
 // requires every word no pointer reaches to be zero, and decodes it with `capnp decode`.
 //

@@ -1,5 +1,5 @@
-// List, text and data builder answer key (D-18 item 3), written before the code. Frames are
-// computed by hand from the encoding spec (capnproto doc/encoding.md):
+// List, text and data builder answer key (ARCHITECTURE.md, "Builders"), written before the code.
+// Frames are computed by hand from the encoding spec (capnproto doc/encoding.md):
 //
 // - List pointer: low 32 = signed word offset << 2 | 1; high 32 = element count << 3 | size
 //   code (0 void, 1 bit, 2 byte, 3 two bytes, 4 four bytes, 5 eight bytes, 6 pointer,

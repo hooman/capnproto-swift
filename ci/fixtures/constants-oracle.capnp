@@ -1,5 +1,6 @@
 @0xc0c5000000000002;
-# Not generated: the oracle value is a struct constant, which stays diagnosed (D-14).
+# Not generated: the oracle value is a struct constant, which stays diagnosed
+# (ARCHITECTURE.md, "Limits and failure semantics" and "Generator").
 # Each field references a constant in constants.capnp, so capnp itself evaluates them.
 
 using C = import "constants.capnp";

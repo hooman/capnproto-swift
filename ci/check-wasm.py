@@ -168,14 +168,14 @@ for name, flags in variants.items():
         # The 2 MiB hostile table (R1) needs a heap array, so only the full variant runs it.
         packed_checks = 7 if name == 'full' else 6
         assert re.search(rf'PASS mode=98 checks={packed_checks}\b', packed_out), f'{name}/{runner}/mode=98: {packed_out!r}'
-        # 32-bit builder suite (D-18): layouts, out-of-space sweep with guard bytes, limits.
+        # 32-bit builder suite (ARCHITECTURE.md, "Builders"): layouts, out-of-space sweep with guard bytes, limits.
         build_out = run([*command, wasm], data=bytes([97, 0]) + bytes(6))
         assert re.search(r'PASS mode=97 checks=9\b', build_out), f'{name}/{runner}/mode=97: {build_out!r}'
         gen_out = run([*command, wasm], data=bytes([96, 0]) + bytes(6))
         assert re.search(r'PASS mode=96 checks=3\b', gen_out), f'{name}/{runner}/mode=96: {gen_out!r}'
         copy_out = run([*command, wasm], data=bytes([95, 0]) + bytes(6))
         assert re.search(r'PASS mode=95 checks=2\b', copy_out), f'{name}/{runner}/mode=95: {copy_out!r}'
-        # Owned value types (D-19), allocating: the populated message's encoding equals the host's.
+        # Owned value types (ARCHITECTURE.md, "Owned value types"), allocating: the populated message's encoding equals the host's.
         for message in sorted(readers.glob('message-1-*.bin')):
             host_bytes = (readers / 'owned' / f'{message.stem}.Example.out').read_bytes()
             output = run([*command, values_wasm], data=b'E' + message.read_bytes())

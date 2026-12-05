@@ -91,8 +91,9 @@ def parse_directives(text: str, *, path: Path, rel_path: str, category: str) -> 
         elif m := REQUIRES_RE.match(line):
             token = m.group(1)
             if token == 'values':
-                # Owned value types (D-19): the generated readers, builders and values files
-                # in --values, and CapnpValues.swiftmodule beside the runtime module.
+                # Owned value types (ARCHITECTURE.md, "Owned value types"): the generated readers,
+                # builders and values files in --values, and CapnpValues.swiftmodule beside the
+                # runtime module.
                 if spec.requires_values:
                     raise DirectiveError(f'{rel_path}:{lineno}: duplicate REQUIRES: values')
                 spec.requires_values = True
@@ -342,7 +343,7 @@ def main() -> int:
     parser.add_argument('--runtime-module-dir', default=None)
     parser.add_argument('--generated', default=None)
     parser.add_argument('--values', default=None,
-                        help='directory of generated readers, builders and values files (D-19); '
+                        help='directory of generated readers, builders and values files; '
                              'CapnpValues.swiftmodule must be in --runtime-module-dir')
     parser.add_argument('--fixtures', default=None)
     parser.add_argument('--filter', default=None)
