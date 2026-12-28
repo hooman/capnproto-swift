@@ -34,8 +34,11 @@ struct CapnpValuesPlugin: BuildToolPlugin {
         let outputRoot = context.pluginWorkDirectoryURL
         let rootPath = root.path(percentEncoded: false)
 
-        return try schemas.map { schema in
-            let relative = try Self.relativePath(of: schema, under: root)
+        let relatives = try schemas.map { try Self.relativePath(of: $0, under: root) }
+        let names = try Self.outputNames(for: relatives)
+
+        return zip(schemas, zip(relatives, names)).map { schema, paths in
+            let (relative, name) = paths
             return .buildCommand(
                 displayName: "Generating Swift readers and values for \(relative)",
                 executable: capnp,
@@ -47,17 +50,39 @@ struct CapnpValuesPlugin: BuildToolPlugin {
                     "--src-prefix=\(rootPath)",
                     schema.path(percentEncoded: false),
                 ],
+                environment: name == relative ? [:] : ["CAPNPC_SWIFT_OUTPUT_NAME": name],
                 // Every schema in the target is an input, not just this one: a schema's
                 // imports are invisible without parsing it, and an importer whose import
                 // changed must regenerate. Over-declaring rebuilds more than the minimum
                 // but never leaves a stale generated file behind.
                 inputFiles: schemas,
                 outputFiles: [
-                    outputRoot.appending(path: relative + ".swift"),
-                    outputRoot.appending(path: relative + ".values.swift"),
+                    outputRoot.appending(path: name + ".swift"),
+                    outputRoot.appending(path: name + ".values.swift"),
                 ]
             )
         }
+    }
+
+    /// Swift accepts a file name only once in a module, in whatever folder it is. Schemas that
+    /// share theirs are written under their whole path instead: `a/types.capnp` gives
+    /// `a-types.capnp.swift`. All others keep their name. Case is ignored, as macOS file
+    /// systems do.
+    static func outputNames(for paths: [String]) throws -> [String] {
+        func fileName(_ path: String) -> String {
+            path.split(separator: "/").last.map { $0.lowercased() } ?? path
+        }
+        let shared = Dictionary(grouping: paths, by: fileName).filter { $0.value.count > 1 }
+        let names = paths.map { path in
+            shared[fileName(path)] == nil
+                ? path : path.split(separator: "/").joined(separator: "-")
+        }
+        if let clash = Dictionary(grouping: names, by: fileName).first(where: { $0.value.count > 1 }
+        ) {
+            throw CapnpPluginError(
+                "several schemas would be generated as \(clash.key).swift; rename one of them")
+        }
+        return names
     }
 
     /// capnp is an external native tool, so it is located rather than built. CAPNP wins,

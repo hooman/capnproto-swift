@@ -90,6 +90,11 @@ func roundTrip(_ type: Substring, _ bytes: [UInt8]) throws -> [UInt8] {
             bytes, { s throws(ReadError) in try V.Node(capnp: s) },
             { v throws(BuildError) in try v.capnpMessage() },
             { v throws(BuildError) in try v._capnpEncodedByteCount() })
+    case "Place":
+        return try round(
+            bytes, { s throws(ReadError) in try V.Place(capnp: s) },
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
     default: preconditionFailure("unknown type \(type)")
     }
 }
@@ -98,6 +103,19 @@ func requireSendable<T: Sendable>(_: T) {}
 
 func keys() throws {
     var checks = 0
+    // A group in a named union is a struct nested in the union's enum.
+    var area = V.Place.Spot.City.Extent.Area()
+    area.width = 3
+    var city = V.Place.Spot.City()
+    city.name = "Ur"
+    city.extent = .area(area)
+    var place = V.Place()
+    precondition(place.spot == .nowhere)
+    place.spot = .city(city)
+    let placeBytes = try place.capnpMessage()
+    let placeAgain = try V.Place(capnp: placeBytes.span.bytes)
+    precondition(placeAgain == place)
+    checks += 1
     // Text by UTF-8 bytes: composed and decomposed é are equal Strings but unequal values,
     // flat, in a list, in a nested struct and in a union payload, and they encode differently.
     let composed = "\u{e9}"

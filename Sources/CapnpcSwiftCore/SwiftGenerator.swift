@@ -18,21 +18,29 @@ struct SwiftGenerator {
         "@available(anyAppleOS 27, *)"
 
     // Warnings are for rendered structs only, in render order, so stderr is deterministic.
-    func generate(values: Bool = false) throws -> (files: [GeneratedFile], warnings: [String]) {
+    /// The files to write. With `outputName`, the one requested file is written under that name
+    /// instead of the schema's.
+    func generate(values: Bool = false, outputName: String? = nil) throws -> (
+        files: [GeneratedFile], warnings: [String]
+    ) {
+        guard outputName == nil || request.files.count == 1 else {
+            throw CompilerFailure("an output name needs exactly one requested schema")
+        }
         var output: [GeneratedFile] = []
         var warnings: [String] = []
         var paths: Set<String> = []
         for file in request.files {
-            guard !file.filename.isEmpty, !file.filename.hasPrefix("/"),
-                !file.filename.hasSuffix("/"), !file.filename.contains("\\"),
-                file.filename.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({
+            let filename = outputName ?? file.filename
+            guard !filename.isEmpty, !filename.hasPrefix("/"),
+                !filename.hasSuffix("/"), !filename.contains("\\"),
+                filename.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({
                     !$0.isEmpty && $0 != "." && $0 != ".."
                 }),
-                !file.filename.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 })
+                !filename.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 })
             else {
-                throw CompilerFailure("unsafe output filename: \(file.filename.debugDescription)")
+                throw CompilerFailure("unsafe output filename: \(filename.debugDescription)")
             }
-            let path = file.filename + ".swift"
+            let path = filename + ".swift"
             guard paths.insert(path).inserted else {
                 throw CompilerFailure("duplicate output path: \(path)")
             }
@@ -64,7 +72,7 @@ struct SwiftGenerator {
             lines.append("}")
             output.append(GeneratedFile(path: path, contents: lines.joined(separator: "\n") + "\n"))
             if values {
-                let valuesPath = file.filename + ".values.swift"
+                let valuesPath = filename + ".values.swift"
                 guard paths.insert(valuesPath).inserted else {
                     throw CompilerFailure("duplicate output path: \(valuesPath)")
                 }

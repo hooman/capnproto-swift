@@ -6,6 +6,8 @@
 2. Use: a scratch package depends on this checkout by path, generates readers, builders and
    values for the tutorial's Person schema with the plugin, and runs: a value decodes from a
    message a builder wrote, crosses to another task, and encodes back to equal bytes.
+3. Names: the package has three schemas called types.capnp in different folders, two of them
+   importing the first, in one target for each plugin. Swift accepts a file name only once.
 
 Usage: ci/check-values-plugin.py [--work DIR]. Requires a Swift toolchain and `capnp`.
 """
@@ -41,9 +43,9 @@ for old, new in [
     ("struct CapnpGeneratorPlugin: BuildToolPlugin {", "struct CapnpValuesPlugin: BuildToolPlugin {"),
     ('context.tool(named: "capnpc-swift")', 'context.tool(named: "capnpc-swift-values")'),
     ('"Generating Swift readers for', '"Generating Swift readers and values for'),
-    ('outputFiles: [outputRoot.appending(path: relative + ".swift")]', """outputFiles: [
-                    outputRoot.appending(path: relative + ".swift"),
-                    outputRoot.appending(path: relative + ".values.swift"),
+    ('outputFiles: [outputRoot.appending(path: name + ".swift")]', """outputFiles: [
+                    outputRoot.appending(path: name + ".swift"),
+                    outputRoot.appending(path: name + ".values.swift"),
                 ]"""),
 ]:
     assert expected.count(old) == 1, f'CapnpGeneratorPlugin changed; update the sync check: {old[:60]!r}'
@@ -61,6 +63,16 @@ sources = package / 'Sources/App'
 sources.mkdir(parents=True)
 schema = next((root / 'Sources/CapnpRuntime/CapnpRuntime.docc').rglob('02-Person.capnp'))
 shutil.copy(schema, sources / 'Person.capnp')
+readers_only = package / 'Sources/Readers'
+for target in [sources, readers_only]:
+    for number, folder in enumerate(['', 'a', 'b/c']):
+        (target / folder).mkdir(parents=True, exist_ok=True)
+        field = 'x @0 :UInt8' if number == 0 else 't @0 :import "/types.capnp".T'
+        (target / folder / 'types.capnp').write_text(f'@0xd0d0d0d0d0d0d0d{number};\nstruct T {{ {field}; }}\n')
+(readers_only / 'Names.swift').write_text('''import CapnpRuntime
+
+typealias Names = (Capnp_d0d0d0d0d0d0d0d0.TReader, Capnp_d0d0d0d0d0d0d0d1.TReader, Capnp_d0d0d0d0d0d0d0d2.TReader)
+''')
 (package / 'Package.swift').write_text(f'''// swift-tools-version: 6.4
 import PackageDescription
 
@@ -69,6 +81,12 @@ let package = Package(
     platforms: [.macOS(.v27)],
     dependencies: [.package(name: "capnproto-swift", path: "{root}")],
     targets: [
+        .target(
+            name: "Readers",
+            dependencies: [.product(name: "CapnpRuntime", package: "capnproto-swift")],
+            swiftSettings: [.enableExperimentalFeature("Lifetimes")],
+            plugins: [.plugin(name: "CapnpGeneratorPlugin", package: "capnproto-swift")]
+        ),
         .executableTarget(
             name: "App",
             dependencies: [
@@ -111,11 +129,31 @@ let person = try P.Person(capnp: bytes.span.bytes)
 let hobbies = await Task.detached { person.hobbies.joined(separator: ", ") }.value
 let encoded = try person.capnpMessage()
 precondition(encoded == bytes, "re-encoding changed the bytes")
+var inner = Capnp_d0d0d0d0d0d0d0d0.T()
+inner.x = 7
+var outer = Capnp_d0d0d0d0d0d0d0d2.T()
+outer.t = inner
+let outerBytes = try outer.capnpMessage()
+let outerAgain = try Capnp_d0d0d0d0d0d0d0d2.T(capnp: outerBytes.span.bytes)
+precondition(outerAgain == outer)
 print("PASS values plugin: \\(person.id) \\(person.name) [\\(hobbies)]")
 ''')
+result = subprocess.run(['swift', 'build', '--target', 'Readers'], cwd=package, capture_output=True, text=True)
+if result.returncode:
+    print(f'FAIL: schemas of one name: exit {result.returncode}\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}', file=sys.stderr)
+    sys.exit(1)
 result = subprocess.run(['swift', 'run', '-q', 'App'], cwd=package, capture_output=True, text=True)
 if result.returncode or 'PASS values plugin: 1 Ada [math, engines]' not in result.stdout:
     print(f'FAIL: exit {result.returncode}\n{result.stdout}\n{result.stderr[-3000:]}', file=sys.stderr)
     sys.exit(1)
 print(result.stdout.strip(), flush=True)
+
+# A name that the whole path would take from another schema is an error that names it.
+shutil.copy(readers_only / 'types.capnp', readers_only / 'a-types.capnp')
+result = subprocess.run(['swift', 'build', '--target', 'Readers'], cwd=package, capture_output=True, text=True)
+message = 'several schemas would be generated as a-types.capnp.swift'
+if not result.returncode or message not in result.stdout + result.stderr:
+    print(f'FAIL: no error for a name used twice\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}', file=sys.stderr)
+    sys.exit(1)
+print('PASS: schemas of one file name in one target, and the error if their paths clash too', flush=True)
 print('VALUES PLUGIN CHECK: PASS', flush=True)

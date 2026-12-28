@@ -237,7 +237,8 @@ second also writes `X.capnp.values.swift` (`ValuesGenerator.swift`). Its readers
 are byte-identical to the first's, and `ci/check-readers.py` checks that, and that
 `capnpc-swift` never writes a values file. `CapnpValuesPlugin` is `CapnpGeneratorPlugin` with
 the tool and outputs changed; plugins can't share code, so `ci/check-values-plugin.py` checks
-the copy exactly. The support module, `CapnpValues`, holds `CapnpBox`, `CapnpWireEquatable` and
+the copy exactly. If schemas of a target share a file name, the plugins pass another one to the
+generator in `CAPNPC_SWIFT_OUTPUT_NAME`, for the same reason. The support module, `CapnpValues`, holds `CapnpBox`, `CapnpWireEquatable` and
 the list helpers; `CapnpRuntime` gains only `Error` conformances, `StructReader._capnpReport`,
 `EnumListBuilder._capnpSetRaw`, and the generated builders' `_capnpSetRaw_<field>` and
 `_capnpSetWhich`.

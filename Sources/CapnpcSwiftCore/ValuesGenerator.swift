@@ -202,7 +202,7 @@ extension SwiftGenerator {
             throw CompilerFailure("unsupported or excessively nested declaration \(node.id)")
         }
         try validate(node)
-        if isUnionEnum(node) { return try renderUnionEnum(node, cycles: cycles) }
+        if isUnionEnum(node) { return try renderUnionEnum(node, depth: depth, cycles: cycles) }
         let name = try valueName(node)
         let reader = try qualifiedName(node.id)
         let builder = try qualifiedBuilderName(node.id)
@@ -900,13 +900,20 @@ extension SwiftGenerator {
 
     /// A named union (a group of union members only): an enum named for its field, which
     /// decodes from and encodes into the group's reader and builder.
-    func renderUnionEnum(_ node: SchemaNode, cycles: [UInt64: Int]) throws -> [String] {
+    func renderUnionEnum(_ node: SchemaNode, depth: Int, cycles: [UInt64: Int]) throws -> [String] {
         let name = try valueName(node)
         let reader = try qualifiedName(node.id)
         let builder = try qualifiedBuilderName(node.id)
         var lines = docLines(node.doc) + [availability]
         lines += try unionEnum(node, name: name, cycles: cycles)
-        lines.removeLast()  // reopen the enum for its conversions
+        lines.removeLast()  // reopen the enum for its groups and conversions
+        var nested: Set<String> = []
+        for child in children(of: node.id) where child.kind == 1 {
+            guard nested.insert(try valueName(child)).inserted else {
+                throw CompilerFailure("duplicate generated value type name \(try valueName(child))")
+            }
+            lines += try renderValue(child, depth: depth + 1, cycles: cycles).map { "    " + $0 }
+        }
         lines += [
             "    public init() { self = \(try unionDefault(node)) }",
             "    public init(_capnpReader r: \(reader), depth: Int) {",

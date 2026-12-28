@@ -66,6 +66,8 @@ Put `schema.capnp` beside the target's Swift sources and build. The plugin runs 
 once per schema, regenerates whenever a schema changes, and adds the generated
 `schema.capnp.swift` to the target — nothing is checked in. Schemas that import each
 other must live in the same target; names resolve against the target's source directory.
+Two schemas may have the same file name in different folders. Swift accepts a file name only
+once, so these are generated under their whole path: `a/types.capnp` as `a-types.capnp.swift`.
 
 SwiftPM will warn `found 1 file(s) which are unhandled` for each `.capnp` file — that is
 expected; the plugin, not the target, consumes them. **Do not** follow that warning's own
@@ -379,6 +381,8 @@ func receive(_ bytes: [UInt8], into inbox: Inbox) async throws -> [UInt8] {
   arrays, and a `List(Void)` its count. Struct fields are optional, and `nil` is null. An
   unnamed union is `which`, an enum with a case per member; a named union is an enum, and a
   group a nested struct, each named for its field.
+- **Give the bytes a name first.** `try T(capnp: value.capnpMessage().span.bytes)` in one
+  expression crashes the Swift 6.4.0 compiler (`Broken module found`). Two statements work.
 - **Empty is null.** Empty text, data and lists are written as null. A value survives a round
   trip exactly; a message whose text is non-null but empty comes back null, which Swift
   readers can't tell apart anyway.

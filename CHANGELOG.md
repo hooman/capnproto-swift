@@ -31,6 +31,14 @@ Releases are cut by the `release` workflow, which requires an entry here headed
   link, 13,610 to 13,882 bytes), and a resolved pointer is 16 bytes larger, which a deep copy
   holds at each level (the 64-level copy under QEMU, 16,340 to 16,920 bytes of stack).
 
+### Fixed
+
+- Owned values: a group that is a member of a *named* union is generated. Before, the code
+  used its type without declaring it, and didn't compile.
+- The build plugins accept schemas of the same file name in different folders. Before, Swift
+  stopped with `filename "types.capnp.swift" used twice`. Such files are generated under
+  their whole path, `a-types.capnp.swift`; all others keep their name.
+
 ## [0.5.0] - 2026-11-28
 
 Packing, copying and owned values: builders can pack their output and deep-copy from any
