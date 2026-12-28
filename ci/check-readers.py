@@ -1073,6 +1073,7 @@ assert canonical(newer_out, 'values-newer.capnp', 'Node') == canonical(expected_
 value_rejects = {
     'value-shadow-string': ('struct String { x @0 :UInt8; }', r'would shadow'),
     'value-shadow-group': ('struct S { hasher :group { x @0 :UInt8; } }', r'would shadow'),
+    'value-shadow-self': ('struct S { u :union { z @0 :Void; self :group { a @1 :Bool; } } }', r'would shadow'),
     'value-which-field': ('struct S { which @0 :UInt8; union { a @1 :Void; b @2 :Void; } }', r'collides'),
     'value-unknown-member': ('struct S { union { unknown @0 :Void; b @1 :Void; } }', r'collides'),
     'value-hash-field': ('struct S { hashValue @0 :UInt8; }', r'collides'),

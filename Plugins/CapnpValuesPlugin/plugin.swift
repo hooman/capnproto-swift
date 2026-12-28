@@ -50,7 +50,8 @@ struct CapnpValuesPlugin: BuildToolPlugin {
                     "--src-prefix=\(rootPath)",
                     schema.path(percentEncoded: false),
                 ],
-                environment: name == relative ? [:] : ["CAPNPC_SWIFT_OUTPUT_NAME": name],
+                // Always, so that a variable of this name in the user's environment has no effect.
+                environment: ["CAPNPC_SWIFT_OUTPUT_NAME": name],
                 // Every schema in the target is an input, not just this one: a schema's
                 // imports are invisible without parsing it, and an importer whose import
                 // changed must regenerate. Over-declaring rebuilds more than the minimum
@@ -77,10 +78,12 @@ struct CapnpValuesPlugin: BuildToolPlugin {
             shared[fileName(path)] == nil
                 ? path : path.split(separator: "/").joined(separator: "-")
         }
-        if let clash = Dictionary(grouping: names, by: fileName).first(where: { $0.value.count > 1 }
-        ) {
+        let clashes = Dictionary(grouping: zip(paths, names)) { fileName($0.1) }
+        if let clash = clashes.values.first(where: { $0.count > 1 }) {
             throw CapnpPluginError(
-                "several schemas would be generated as \(clash.key).swift; rename one of them")
+                clash.map(\.0).joined(separator: " and ")
+                    + " would both be generated as \(fileName(clash[0].1)).swift; rename one of them"
+            )
         }
         return names
     }

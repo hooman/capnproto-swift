@@ -16,9 +16,9 @@ private func fail(_ error: any Error) -> Never {
 /// The version both executables print; ci/check-version.sh and ci/check-release.sh check it.
 let capnpcSwiftVersion = "0.5.0"
 
-/// Set by the build-tool plugins when two schemas of a target have the same file name, which
-/// Swift doesn't accept: the name to write instead of the schema's. An environment variable,
-/// because capnp passes plugins no arguments.
+/// Set by the build-tool plugins: the name to write instead of the schema's. It differs when
+/// two schemas of a target have the same file name, which Swift doesn't accept. An environment
+/// variable, because capnp passes plugins no arguments.
 private let outputNameVariable = "CAPNPC_SWIFT_OUTPUT_NAME"
 
 /// Run the generator: readers and builders for every requested file and, with `values`,

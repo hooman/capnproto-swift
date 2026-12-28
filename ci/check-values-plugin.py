@@ -12,6 +12,7 @@
 Usage: ci/check-values-plugin.py [--work DIR]. Requires a Swift toolchain and `capnp`.
 """
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -138,6 +139,13 @@ let outerAgain = try Capnp_d0d0d0d0d0d0d0d2.T(capnp: outerBytes.span.bytes)
 precondition(outerAgain == outer)
 print("PASS values plugin: \\(person.id) \\(person.name) [\\(hobbies)]")
 ''')
+# The native build system hands the user's environment on, so a variable of that name must not count.
+result = subprocess.run(
+    ['swift', 'build', '--target', 'Readers', '--build-system', 'native', '--scratch-path', work / 'native'],
+    cwd=package, capture_output=True, text=True, env=os.environ | {'CAPNPC_SWIFT_OUTPUT_NAME': 'leak'})
+if result.returncode:
+    print(f'FAIL: native build: exit {result.returncode}\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}', file=sys.stderr)
+    sys.exit(1)
 result = subprocess.run(['swift', 'build', '--target', 'Readers'], cwd=package, capture_output=True, text=True)
 if result.returncode:
     print(f'FAIL: schemas of one name: exit {result.returncode}\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}', file=sys.stderr)
@@ -151,7 +159,7 @@ print(result.stdout.strip(), flush=True)
 # A name that the whole path would take from another schema is an error that names it.
 shutil.copy(readers_only / 'types.capnp', readers_only / 'a-types.capnp')
 result = subprocess.run(['swift', 'build', '--target', 'Readers'], cwd=package, capture_output=True, text=True)
-message = 'several schemas would be generated as a-types.capnp.swift'
+message = 'a-types.capnp and a/types.capnp would both be generated as a-types.capnp.swift; rename one of them'
 if not result.returncode or message not in result.stdout + result.stderr:
     print(f'FAIL: no error for a name used twice\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}', file=sys.stderr)
     sys.exit(1)

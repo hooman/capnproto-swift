@@ -67,7 +67,7 @@ extension SwiftGenerator {
 
     static let reservedValueNames: Set<String> = reservedEnumNames.union([
         "String", "Int", "Array", "Optional", "Hasher", "RawSpan", "Span", "UTF8Span", "Sendable",
-        "Hashable", "CapnpValues", "Which",
+        "Hashable", "CapnpValues", "Which", "Self",
     ])
 
     func qualifiedValueName(_ id: UInt64, depth: Int = 0) throws -> String {

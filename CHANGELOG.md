@@ -35,6 +35,8 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 - Owned values: a group that is a member of a *named* union is generated. Before, the code
   used its type without declaring it, and didn't compile.
+- Owned values: a group named `self` is refused with a message instead of generating code
+  that doesn't compile.
 - The build plugins accept schemas of the same file name in different folders. Before, Swift
   stopped with `filename "types.capnp.swift" used twice`. Such files are generated under
   their whole path, `a-types.capnp.swift`; all others keep their name.

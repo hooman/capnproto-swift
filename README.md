@@ -446,7 +446,7 @@ The generator diagnoses, in the files it generates:
   names the generated code uses
 - two generated types with the same Swift name in one scope (struct `E` and enum `EReader`)
 - for owned value types only (`capnpc-swift-values`): a struct or group whose name would shadow
-  a name the values file uses unqualified (`String`, `Hasher`, `Which` and others), a field
+  a name the values file uses unqualified (`String`, `Self`, `Which` and others), a field
   named `which` beside an unnamed union, `hashValue` or `capnpMessage`, and a union member
   named `unknown`
 
