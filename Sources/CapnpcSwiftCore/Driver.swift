@@ -13,7 +13,7 @@ private func fail(_ error: any Error) -> Never {
     exit(1)
 }
 
-/// The version both executables print; ci/check-release.sh checks it against the release.
+/// The version both executables print; ci/check-version.sh and ci/check-release.sh check it.
 let capnpcSwiftVersion = "0.5.0"
 
 /// Run the generator: readers and builders for every requested file and, with `values`,

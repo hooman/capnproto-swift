@@ -1,5 +1,5 @@
 name: Feature or scope request
-description: Propose a capability or a change in scope (v1 is readers-only, synchronous, and ~Sendable).
+description: Propose a capability or a change in scope (messages are read and built synchronously; there is no RPC).
 labels: [enhancement]
 body:
   - type: textarea

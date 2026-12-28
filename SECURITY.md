@@ -19,7 +19,7 @@
 ## Supported Versions
 
 Security fixes land on `main` and ship in a new patch release of the latest minor version
-(currently `0.3.x`). Earlier minor versions are not maintained while the version is `0.x`.
+(currently `0.5.x`). Earlier minor versions are not maintained while the version is `0.x`.
 
 ## Reporting a Vulnerability
 
@@ -30,7 +30,7 @@ Please **do not** open a public GitHub issue for suspected security vulnerabilit
 Instead, report vulnerabilities privately through **GitHub Security Advisories**
 ("Report a vulnerability" under the repository's **Security** tab), including:
 
-- Affected component (`CapnpRuntime`, `capnpc-swift`, or `CapnpGeneratorPlugin`)
+- Affected component (`CapnpRuntime`, `CapnpValues`, `capnpc-swift`, `capnpc-swift-values`, or a plugin)
 - Commit SHA and Swift toolchain/target
 - Minimal reproduction input (e.g. hex bytes or schema) and observed vs. expected behavior
 

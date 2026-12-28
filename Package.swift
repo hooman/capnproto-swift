@@ -27,9 +27,8 @@ let strict: [SwiftSetting] = [
 
 let package = Package(
     name: "capnproto-swift",
-    // The package is a test bed for current Swift: it targets the newest Apple runtimes
-    // (SE-0525 safe RawSpan loads and SE-0519 Ref are available from OS 27) and does not
-    // back-deploy. Linux and Embedded targets have no OS gate.
+    // The runtime has no `unsafe` because it uses SE-0525's checked RawSpan loads and SE-0519's
+    // Ref, which Apple systems have from OS 27. Linux and Embedded targets have no OS gate.
     platforms: [.macOS(.v27), .iOS(.v27), .tvOS(.v27), .watchOS(.v27), .visionOS(.v27)],
     products: [
         .library(name: "CapnpRuntime", targets: ["CapnpRuntime"]),

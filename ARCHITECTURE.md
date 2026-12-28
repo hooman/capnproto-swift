@@ -295,9 +295,9 @@ certification or a security audit.
 
 ## Revisiting implementation choices
 
-Swift 6.4 is the package floor and Apple targets require OS 27: the package is a
-language-feature test bed and does not back-deploy. CI runs Swift.org 6.4.0 and a weekly
-`main` snapshot (with local qualification on 6.4.2-RELEASE and `main-snapshot-2026-11-01`).
+Swift 6.4 is the package floor and Apple targets require OS 27, where the checked loads and
+`Ref` that keep the runtime free of `unsafe` begin; there is no back-deployment.
+CI runs Swift.org 6.4.0 and a weekly `main` snapshot (with local qualification on 6.4.2-RELEASE and `main-snapshot-2026-11-01`).
 Scalar loads use SE-0525's checked `RawSpan.load(fromByteOffset:as:_:)`; the runtime
 builds with strict memory safety and contains zero `unsafe` expressions: `Arena.withRoot`
 lends the shared accounting state to every view as a non-optional SE-0519 `Ref<ReadState>`,

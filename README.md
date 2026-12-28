@@ -3,16 +3,14 @@
 [![CI](https://github.com/hooman/capnproto-swift/actions/workflows/embedded-clean.yml/badge.svg?branch=main)](https://github.com/hooman/capnproto-swift/actions/workflows/embedded-clean.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fhooman.github.io%2Fcapnproto-swift%2Fbadges%2Fcoverage.json)](https://hooman.github.io/capnproto-swift/badges/coverage.json)
 [![Cap'n Proto](https://img.shields.io/endpoint?url=https%3A%2F%2Fhooman.github.io%2Fcapnproto-swift%2Fbadges%2Fcapnp.json)](https://capnproto.org)
-[![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fhooman%2Fcapnproto-swift%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/hooman/capnproto-swift)
-[![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fhooman%2Fcapnproto-swift%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/hooman/capnproto-swift)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hooman/capnproto-swift/badge)](https://scorecard.dev/viewer/?uri=github.com/hooman/capnproto-swift)
 [![Release](https://img.shields.io/github/v/release/hooman/capnproto-swift)](https://github.com/hooman/capnproto-swift/releases)
 [![License](https://img.shields.io/github/license/hooman/capnproto-swift)](LICENSE)
 
 Native Swift readers and builders for [Cap’n Proto](https://capnproto.org): a host code
 generator and an allocation-free runtime that also builds for Embedded Swift. Requires Swift 6.4 or
-later and, on Apple platforms, OS 27; there is no back-deployment, because the package
-tracks current Swift systems-programming features. The current release is `0.5.0`,
+later and, on Apple platforms, OS 27, where the checked memory loads that
+keep the runtime free of `unsafe` begin; there is no back-deployment. The current release is `0.5.0`,
 which adds packed output, copying from a reader and owned value types; see [CHANGELOG.md](CHANGELOG.md).
 
 New to Cap'n Proto, or coming from Protocol Buffers? The
@@ -506,9 +504,8 @@ swift package generate-documentation --target CapnpRuntime
 swift package --disable-sandbox preview-documentation --target CapnpRuntime
 ```
 
-Xcode's Product ▸ Build Documentation does the same. The catalog holds the **Why Cap'n
-Proto** article and the **Getting Started** tutorial referenced above, plus the API
-reference generated from doc comments.
+Xcode's Product ▸ Build Documentation does the same. The catalog holds the articles
+and the **Getting Started** tutorial, plus the API reference generated from doc comments.
 
 ### Platform evidence
 

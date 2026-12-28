@@ -2,10 +2,9 @@ name: embedded-clean
 
 # Install explicit Swift.org versions so host and Embedded checks use matching modules
 # independent of runner defaults; scripts in ci/ own the gate logic. The package floor is
-# Swift 6.4 / Apple OS 27 (a language-feature test bed, no back-deployment), so the macOS
-# job runs on the image that carries the OS 27 SDK. A weekly, non-blocking lane builds
-# against the newest `main` snapshot: it is how a new language feature or a compiler
-# regression first shows up here.
+# Swift 6.4 / Apple OS 27 (no back-deployment), so the macOS job runs on the image that
+# carries the OS 27 SDK. A weekly, non-blocking lane builds against the newest `main`
+# snapshot: it is how a new language feature or a compiler regression first shows up here.
 
 on:
   push:
@@ -114,6 +113,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Formatting (swift format against the committed .swift-format)
         run: swift format lint --strict --parallel --recursive Package.swift Sources Tests Plugins ci
+      - name: Every place that names the current version agrees
+        run: bash ci/check-version.sh
       - run: apt-get update && apt-get install -y capnproto libcapnp-dev python3
       - id: capnp
         run: echo "version=$(capnp --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
