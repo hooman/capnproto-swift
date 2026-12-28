@@ -13,8 +13,10 @@ body:
       label: Component
       options:
         - CapnpRuntime (reading messages)
-        - capnpc-swift (code generator)
-        - CapnpGeneratorPlugin (SwiftPM plugin)
+        - CapnpRuntime (building messages)
+        - CapnpValues (owned value types)
+        - capnpc-swift or capnpc-swift-values (code generators)
+        - CapnpGeneratorPlugin or CapnpValuesPlugin (SwiftPM plugins)
         - Embedded / cross-target build
         - Documentation
     validations:

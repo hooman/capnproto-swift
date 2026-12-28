@@ -19,11 +19,15 @@ Update and merge the docs first, in a PR like any other change:
   tutorial's dependency pin.
 - `Sources/CapnpcSwiftCore/Driver.swift`: `capnpcSwiftVersion`, which both executables'
   `--version` print.
+- `SECURITY.md`: the supported version, except for a candidate such as `X.Y.0-rc.1`, which the
+  pins above name exactly.
+
+`ci/check-version.sh` compares the version in all of these except `CHANGELOG.md`.
 
 The release refuses to start unless `capnpc-swift --version` names the version, and README,
 CHANGELOG and the DocC catalog each changed since the previous tag (`ci/check-release.sh`).
-If a release really needs no README or DocC change, its CHANGELOG entry says so on a line
-starting `Docs: unchanged`, with the reason.
+If a release really needs no DocC change, its CHANGELOG entry says so on a line starting
+`Docs: unchanged`, with the reason. The README always changes, because it names the version.
 
 ## 2. The release PR
 
@@ -65,14 +69,17 @@ curl -fsS https://hooman.github.io/capnproto-swift/ | grep -c 'Version X.Y.Z'
 curl -fsS https://hooman.github.io/capnproto-swift/badges/coverage.json
 ```
 
-Then open the site: the landing page, the API reference, both articles and the tutorial.
-Swift Package Index picks up the new tag by itself.
+Then open the site: the landing page, the API reference, the articles and the tutorial.
 
 ## One-time setup
 
-As of 2026-11-28, the tag ruleset is in place; the other three are still to do.
+Done:
 
 - Tag ruleset `release-tags`: tags can be created, never moved or deleted.
 - GitHub Pages with source **GitHub Actions** (`gh api -X POST repos/hooman/capnproto-swift/pages -f build_type=workflow`),
   and the repository's homepage set to the site.
-- The package listed on the Swift Package Index (for the Swift-version and platform badges).
+
+Still to do:
+
+- The package listed on the [Swift Package Index](https://swiftpackageindex.com/add-a-package). It
+  picks up new tags by itself from then on, and serves badges for the Swift versions and platforms.
