@@ -44,8 +44,13 @@ jobs:
   macos:
     name: "macOS (Swift ${{ matrix.swift }})"
     if: github.event_name != 'schedule'
-    # Preview image with Xcode 27 and the macOS 27 SDK; OS-27 test binaries need it.
-    runs-on: xcode-27
+    # The repository variable MAC_RUNNER can send this job to a Mac of our own, because GitHub has
+    # few with macOS 27 and often gives up on the job before it starts. It holds the runner's labels
+    # as JSON; without it, for a fork's pull request and for a release, GitHub's preview image runs
+    # the job (Xcode 27 and the macOS 27 SDK; OS-27 test binaries need it).
+    # This line does not protect that Mac, because a pull request brings its own copy of it. Outside
+    # contributors' runs need an approval, and each job gets a new virtual machine without keys.
+    runs-on: ${{ fromJSON(github.workflow == 'embedded-clean' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || '"xcode-27"') }}
     timeout-minutes: 30
     outputs:
       capnp: ${{ steps.capnp.outputs.version }}
