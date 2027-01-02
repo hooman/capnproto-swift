@@ -7,6 +7,7 @@ contracts. Retain all artifacts in --work.
 Requires Python 3, capnp and a Swift.org toolchain.
 """
 import argparse
+import concurrent.futures
 import os
 from pathlib import Path
 import re
@@ -552,16 +553,9 @@ run([swiftc, *flags, *link_flags, '-O', '-parse-as-library', '-I', host,
      fixture / 'enums-main.swift', host / 'runtime.o', '-o', enums / 'verify'])
 print(run([enums / 'verify', *enum_args]).decode().strip(), flush=True)
 # Generated Swift cannot represent these, so they are diagnosed: an enum without enumerants,
-# enum names that would shadow a name generated code uses unqualified (or break a qualified
-# reference), and two generated types with the same Swift name in one scope.
+# and two generated types with the same Swift name in one scope.
 enum_rejects = {
     'empty-enum': ('enum E {}', r'enum without enumerants'),
-    'shadow-scalar': ('enum UInt16 { a @0; }', r'would shadow'),
-    'shadow-void': ('enum Void { a @0; }', r'would shadow'),
-    'shadow-swift': ('enum Swift { a @0; }', r'would shadow'),
-    'shadow-runtime': ('enum CapnpRuntime { a @0; }', r'would shadow'),
-    'shadow-type': ('struct S { enum Type { a @0; } }', r'would shadow'),
-    'shadow-protocol': ('struct S { enum Protocol { a @0; } }', r'would shadow'),
     'collide-top': ('struct E { x @0 :UInt8; } enum EReader { a @0; }', r'duplicate generated type name'),
     'collide-nested': ('struct S { struct E { x @0 :UInt8; } enum EReader { a @0; } }',
                        r'duplicate generated type name'),
@@ -973,7 +967,8 @@ values_plugin = str(Path(plugin).parent / 'capnpc-swift-values')
 owned = work / 'owned'
 owned.mkdir()
 owned_schemas = [[fixture / 'readers.capnp'], [fixture / 'builders.capnp'],
-                 [fixture / 'enums-import.capnp', fixture / 'enums.capnp'], [fixture / 'values.capnp']]
+                 [fixture / 'enums-import.capnp', fixture / 'enums.capnp'], [fixture / 'values.capnp'],
+                 [fixture / 'names.capnp']]
 for schemas in owned_schemas:
     run([capnp, 'compile', '-o', f'{values_plugin}:{owned}', f'--src-prefix={fixture}', *schemas])
 plain = owned / 'plain'
@@ -1032,6 +1027,13 @@ for name, text in [('nowhere', b'()'), ('people', b'(spot = (city = (name = "Ur"
     source = owned / f'place-{name}.bin'
     source.write_bytes(run([capnp, 'encode', fixture / 'values.capnp', 'Place'], data=text))
     round_trips.append(('Place', source, 'values.capnp'))
+names_text = (b'(type = self, types = [none, init], ints = [array], which = "w", hashValue = 8, '
+              b'capnpMessage = [(string = "m", type = none)], self = (int = -6, span = 0x"07"), '
+              b'array = (unknown = 9), unknown = (string = "u", type = init))')
+for name, text in [('empty', b'()'), ('full', names_text), ('other', b'(other = none, array = (unsafe = void))')]:
+    source = owned / f'names-{name}.bin'
+    source.write_bytes(run([capnp, 'encode', fixture / 'names.capnp', 'Names'], data=text))
+    round_trips.append(('Names', source, 'names.capnp'))
 empty_text = owned / 'node-empty-text.bin'
 empty_text.write_bytes(run([capnp, 'encode', fixture / 'values.capnp', 'Node'], data=b'(name = "")'))
 newer = owned / 'node-newer.bin'
@@ -1049,7 +1051,7 @@ deep = owned / 'node-deep.bin'
 deep.write_bytes(capnp_message.encode(deep_tree))
 jobs = [f'round:{t}:{s}:{owned / (s.stem + "." + t + ".out")}' for t, s, _ in round_trips]
 jobs += [f'round:Node:{empty_text}:{owned / "empty-text.out"}', f'round:Node:{newer}:{owned / "newer.out"}',
-         'keys', f'deep:{deep}']
+         f'names:{owned / "names-full.bin"}', 'keys', f'deep:{deep}']
 print(run([owned / 'run', *jobs]).decode().strip(), flush=True)
 
 for typename, source, schema in round_trips:
@@ -1067,17 +1069,12 @@ expected_newer = run([capnp, 'encode', fixture / 'values-newer.capnp', 'Node'],
                      data=b'(name = "n", kind = c, kinds = [a, c], extra = 0)')
 assert canonical(newer_out, 'values-newer.capnp', 'Node') == canonical(expected_newer, 'values-newer.capnp', 'Node'), \
     'unknown enumerants and the unknown union member must keep their raw values'
-# Owned types take bare schema names, so names the values file uses unqualified are diagnosed
-# there (readers and builders, with their suffixes, are unaffected), as are members that would
-# collide with generated ones.
+# An owned type takes its struct's bare name, which the reader of another struct may have.
 value_rejects = {
-    'value-shadow-string': ('struct String { x @0 :UInt8; }', r'would shadow'),
-    'value-shadow-group': ('struct S { hasher :group { x @0 :UInt8; } }', r'would shadow'),
-    'value-shadow-self': ('struct S { u :union { z @0 :Void; self :group { a @1 :Bool; } } }', r'would shadow'),
-    'value-which-field': ('struct S { which @0 :UInt8; union { a @1 :Void; b @2 :Void; } }', r'collides'),
-    'value-unknown-member': ('struct S { union { unknown @0 :Void; b @1 :Void; } }', r'collides'),
-    'value-hash-field': ('struct S { hashValue @0 :UInt8; }', r'collides'),
-    'value-message-field': ('struct S { capnpMessage @0 :UInt8; }', r'collides'),
+    'value-reader-name': ('struct S { x @0 :UInt8; } struct SReader { x @0 :UInt8; }',
+                          r'duplicate generated value type name'),
+    'value-builder-name': ('struct S { x @0 :UInt8; } struct SBuilder { x @0 :UInt8; }',
+                           r'duplicate generated value type name'),
 }
 for name, (schema, reject) in value_rejects.items():
     path = work / f'{name}.capnp'
@@ -1089,6 +1086,70 @@ print(f'PASS: owned value types ({len(round_trips)} C++ round trips canonical-eq
       f'unknown content kept, equality and depth keys, decode depth capped at 64; capnpc-swift emits no values; '
       f'{len(value_rejects)} diagnosed)',
       flush=True)
+
+# Every name that Swift or the generated code may need for itself, in every place of a schema: one that the generator
+# should have renamed, or renamed in only some places, doesn't compile. The lists are wider than the generator's own, so
+# that code which starts to use another name unqualified fails here.
+type_names = '''Void Bool Int Int8 Int16 Int32 Int64 UInt UInt8 UInt16 UInt32 UInt64 Float Float32 Float64 Double String
+    Character Array Dictionary Set Optional Result Never Any AnyObject Self Type Protocol Swift CapnpRuntime CapnpValues
+    CapnpEnum CapnpBox CapnpStructReader CapnpStructBuilder CapnpWireEquatable StructReader StructBuilder TextReader Span
+    RawSpan MutableSpan UTF8Span Hasher Hashable Equatable Sendable Escapable Copyable BitwiseCopyable RawRepresentable
+    RawValue AllCases CaseIterable Error Which Reader Builder ReadError BuildError Range Sequence Collection Task
+    Actor'''.split()
+member_names = '''self init deinit subscript type protocol extension class struct enum func var let in is as if else for while do
+    catch try throw throws rethrows return switch case default where guard defer repeat break continue fallthrough import
+    operator associatedtype typealias public private internal fileprivate open static super true false nil any some await
+    async actor inout get set willSet didSet mutating none which unknown hashValue hash rawValue allCases description
+    capnpMessage build encode count value member group child depth words r b x y lhs rhs other hasher reader builder
+    message arena text data list error copy consume borrowing consuming lazy weak unowned dynamic final indirect macro
+    unsafe void bool int uInt8 uInt16 string array optional span rawSpan utf8Span hashable sendable copyable escapable
+    swift capnpRuntime capnpValues'''.split()
+def fields(kind):
+    return ' '.join(f'{name} @{i} :{kind};' for i, name in enumerate(member_names))
+def groups(kind):
+    return ' '.join(f'{name} :{kind} {{ a @{2 * i} :UInt8; b @{2 * i + 1} :Text; }}' for i, name in enumerate(member_names))
+scalars = ['Void', 'Bool', *(f'{sign}Int{bits}' for sign in ['', 'U'] for bits in [8, 16, 32, 64]), 'Float32', 'Float64']
+# In a struct that declares an enum `Int8`, only an alias from outside still means the number.
+aliases = ' '.join(f'using A{kind} = {kind};' for kind in scalars)
+scalars = [f'A{kind}' for kind in scalars]
+plain = [*scalars, 'Text', 'Data', 'List(List(ABool))']
+plain = (' '.join(f'p{i} @{i} :{kind};' for i, kind in enumerate(plain + [f'List({kind})' for kind in scalars]))
+         + f' union {{ o @{len(plain + scalars)} :Void; i @{len(plain + scalars) + 1} :Text; }}')
+first = plain.count('@')
+typed = ' '.join(f'f{i} @{2 * i + first} :{n}; l{i} @{2 * i + first + 1} :List({n});' for i, n in enumerate(type_names))
+kinds = ['UInt8', 'Void', 'Text', 'Data', 'E', 'P', 'List(E)', 'List(Text)']
+support = 'enum E { a @0; b @1; } struct P { x @0 :UInt8; }'
+places = {
+    'enum': aliases + ' ' + ' '.join(f'enum {n} {{ a @0; }}' for n in type_names) + f' struct S {{ {plain} {typed} }}',
+    'struct': aliases + ' ' + ' '.join(f'struct {n} {{ a @0 :UInt8; }}' for n in type_names)
+              + f' struct S {{ {plain} {typed} }}',
+    'nested-enum': aliases + ' struct S { ' + ' '.join(f'enum {n} {{ a @0; }}' for n in type_names)
+                   + f' {plain} {typed} }}',
+    'nested-struct': aliases + ' struct S { ' + ' '.join(f'struct {n} {{ a @0 :UInt8; }}' for n in type_names)
+                     + f' {plain} {typed} }}',
+    'enumerant': 'enum E { ' + ' '.join(f'{n} @{i};' for i, n in enumerate(member_names)) + ' } struct S { '
+                 'e @0 :E = self; l @1 :List(E); union { m @2 :E = unknown; o @3 :Void; } }',
+    'constant': ' '.join(f'const {n} :UInt16 = {i};' for i, n in enumerate(member_names))
+                + ' struct S { zz @0 :Text;'
+                + ' '.join(f' const {n} :Float32 = {i};' for i, n in enumerate(member_names)) + ' }',
+    'group': f'struct S {{ {groups("group")} }} struct U {{ {groups("union")} }} struct M {{ union {{ {groups("group")} }} }}',
+    'field': support + ' '.join(
+        f' struct S{i} {{ {fields(kind)} union {{ p @{len(member_names)} :Void; q @{len(member_names) + 1} '
+        f':Text; }} }}' for i, kind in enumerate(kinds)),
+    'member': support + ' '.join(f' struct S{i} {{ union {{ {fields(kind)} }} }}'
+                                 for i, kind in enumerate(kinds)),
+}
+named = work / 'names'
+named.mkdir()
+def compile_names(numbered):
+    i, (place, declarations) = numbered
+    (named / f'names-{place}.capnp').write_text(f'@0xbedead12345678{i + 0xa0:x};\n{declarations}\n')
+    run_in(named, [capnp, 'compile', '-o', values_plugin, f'names-{place}.capnp'])
+    run([swiftc, *flags, '-typecheck', '-warnings-as-errors', '-module-name', 'Names', '-I', host,
+         named / f'names-{place}.capnp.swift', named / f'names-{place}.capnp.values.swift'])
+with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+    list(pool.map(compile_names, enumerate(places.items())))
+print(f'PASS: names ({len(type_names)} of types and {len(member_names)} of members, in {len(places)} places)', flush=True)
 
 if not args.host_only:
     embedded = work / 'embedded'

@@ -100,7 +100,9 @@ schema files too, and compile their generated Swift in the same target.
 Each schema file has a collision-resistant namespace `Capnp_<file ID in hex>`;
 `struct Person` becomes `Capnp_<id>.PersonReader`. Nested types stay nested.
 Fields retain their schema names, escaped for Swift keywords. `_capnp` and
-`_Capnp` prefixes are reserved for generated support. See
+`_Capnp` prefixes are reserved for generated support. A few names get a trailing underscore,
+because Swift or the generated code needs them: an enum `Type` becomes `Type_`
+([the list](#names-with-an-underscore)). See
 [the example schema](ci/fixtures/readers.capnp) and [compiled usage](ci/fixtures/verify.swift).
 
 ## Read a message
@@ -441,16 +443,25 @@ The generator diagnoses, in the files it generates:
 
 - interfaces, generics, AnyPointer, and non-empty pointer defaults
 - text, data, struct, list and AnyPointer constants
-- enums Swift can't represent: one without enumerants, or one named `Void`, `Swift`,
-  `CapnpRuntime`, `Type`, `Protocol` or a scalar type such as `UInt16`, which would shadow
-  names the generated code uses
-- two generated types with the same Swift name in one scope (struct `E` and enum `EReader`)
-- for owned value types only (`capnpc-swift-values`): a struct or group whose name would shadow
-  a name the values file uses unqualified (`String`, `Self`, `Which` and others), a field
-  named `which` beside an unnamed union, `hashValue` or `capnpMessage`, and a union member
-  named `unknown`
+- enums without enumerants
+- two generated types with the same Swift name in one scope (struct `E` and enum `EReader`; with
+  owned values also struct `E` and struct `EReader`)
 
 An unused interface in an imported file doesn't block generation.
+
+### Names with an underscore
+
+Cap'n Proto doesn't allow underscores in a schema, so such a name never meets another one.
+
+| In the schema | In Swift |
+|---|---|
+| an enum, or an owned struct or group, named `Void`, `Bool`, `Int`, `Float`, `Double`, a sized integer such as `UInt16`, `String`, `Array`, `Optional`, `Span`, `RawSpan`, `UTF8Span`, `Hasher`, `Hashable`, `Sendable`, `Copyable`, `Escapable`, `Self`, `Type`, `Protocol`, `Swift`, `CapnpRuntime` or `CapnpValues` | `Type_` |
+| an owned struct or group named `Which` | `Which_` |
+| in owned values, a field `hashValue` or `capnpMessage`, or `which` beside an unnamed union | `which_` |
+| in owned values, a union member `unknown` | `.unknown_` |
+
+Readers and builders add a suffix to a struct's name, so a struct `Type` is `TypeReader` and
+`TypeBuilder` there, and `Type_` only as an owned value.
 
 Not provided yet: multi-segment output, `Codable` for owned values, RPC, a streaming
 packed decoder or encoder, a public async API, or a

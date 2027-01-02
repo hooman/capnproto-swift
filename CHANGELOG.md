@@ -10,8 +10,18 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 ## [Unreleased]
 
+### Added
+
+- A name that Swift or the generated code needs for itself no longer stops a schema: the type
+  gets a trailing underscore, so an enum `Type` becomes `Type_`. In owned values the same goes
+  for the members `which`, `hashValue`, `capnpMessage` and `unknown`. The README lists them.
+
 ### Changed
 
+- **Breaking, rarely:** if you use only readers and builders, an enum named `String`, `Array`,
+  `Optional`, `Hasher`, `Hashable`, `RawSpan`, `Self` or `CapnpValues` worked under that name, and
+  is now `String_` and so on, the same as with owned values. So did an enum named `Int`, `Span`,
+  `UTF8Span`, `Sendable`, `Copyable` or `Escapable` inside a struct.
 - Faster in a client's release build: the generic reader, builder and owned-value paths
   are `@inlinable`, so they specialize across the module boundary instead of running through
   protocol witnesses and runtime generic metadata. On an M1 Pro, owned-value decode of the
@@ -35,8 +45,12 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 - Owned values: a group that is a member of a *named* union is generated. Before, the code
   used its type without declaring it, and didn't compile.
-- Owned values: a group named `self` is refused with a message instead of generating code
-  that doesn't compile.
+- Owned values: a group named `self` no longer generates code that doesn't compile; its type is
+  `Self_`.
+- An enum named `Int`, `Span`, `UTF8Span`, `Sendable`, `Copyable` or `Escapable` outside a struct
+  no longer generates code that doesn't compile (see Added).
+- Owned values: a struct `Foo` beside a struct `FooReader` or `FooBuilder` is refused with a
+  message instead of generating code that doesn't compile.
 - The build plugins accept schemas of the same file name in different folders. Before, Swift
   stopped with `filename "types.capnp.swift" used twice`. Such files are generated under
   their whole path, `a-types.capnp.swift`; all others keep their name.
