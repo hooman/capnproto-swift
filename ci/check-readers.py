@@ -280,6 +280,18 @@ for bad_name in ['../escape.capnp', 'a//b.capnp', 'trailing/', '/abs.capnp', 'a\
     run_in(out_dir, [plugin], data=make_code_generator_request([bad_name]),
            reject=r'capnpc-swift:.*unsafe output filename')
 
+# The plugins' other name for a schema passes the same checks, and is for one schema only.
+renamed = ['env', 'CAPNPC_SWIFT_OUTPUT_NAME=a-types.capnp', plugin]
+run_in(out_dir, renamed, data=make_code_generator_request(['a/types.capnp']))
+assert (out_dir / 'a-types.capnp.swift').is_file() and not (out_dir / 'a').exists()
+(out_dir / 'a-types.capnp.swift').unlink()
+run_in(out_dir, renamed, data=make_code_generator_request(['a.capnp', 'b.capnp']),
+       reject=r'capnpc-swift:.*exactly one requested schema')
+for bad_name, reason in [('../escape.capnp', 'unsafe output filename'), ('', 'unsafe output filename'),
+                         ('sublink/new.capnp', 'escape')]:
+    run_in(out_dir, ['env', f'CAPNPC_SWIFT_OUTPUT_NAME={bad_name}', plugin],
+           data=make_code_generator_request(['a.capnp']), reject=rf'capnpc-swift:.*{reason}')
+
 for escaped_name in [
     'sublink/new.capnp',
     'sublink/nested/new.capnp',
@@ -1015,6 +1027,11 @@ for segment_size in [None, 1, 4]:
     if segment_size:
         assert struct.unpack_from('<I', source.read_bytes())[0] > 0, 'expected more than one segment'
     round_trips.append(('Node', source, 'values.capnp'))
+for name, text in [('nowhere', b'()'), ('people', b'(spot = (city = (name = "Ur", extent = (people = 7))))'),
+                   ('area', b'(spot = (city = (name = "Ur", extent = (area = (width = 3, height = 4)))))')]:
+    source = owned / f'place-{name}.bin'
+    source.write_bytes(run([capnp, 'encode', fixture / 'values.capnp', 'Place'], data=text))
+    round_trips.append(('Place', source, 'values.capnp'))
 empty_text = owned / 'node-empty-text.bin'
 empty_text.write_bytes(run([capnp, 'encode', fixture / 'values.capnp', 'Node'], data=b'(name = "")'))
 newer = owned / 'node-newer.bin'
@@ -1056,6 +1073,7 @@ assert canonical(newer_out, 'values-newer.capnp', 'Node') == canonical(expected_
 value_rejects = {
     'value-shadow-string': ('struct String { x @0 :UInt8; }', r'would shadow'),
     'value-shadow-group': ('struct S { hasher :group { x @0 :UInt8; } }', r'would shadow'),
+    'value-shadow-self': ('struct S { u :union { z @0 :Void; self :group { a @1 :Bool; } } }', r'would shadow'),
     'value-which-field': ('struct S { which @0 :UInt8; union { a @1 :Void; b @2 :Void; } }', r'collides'),
     'value-unknown-member': ('struct S { union { unknown @0 :Void; b @1 :Void; } }', r'collides'),
     'value-hash-field': ('struct S { hashValue @0 :UInt8; }', r'collides'),

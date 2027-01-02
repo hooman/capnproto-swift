@@ -16,6 +16,11 @@ private func fail(_ error: any Error) -> Never {
 /// The version both executables print; ci/check-version.sh and ci/check-release.sh check it.
 let capnpcSwiftVersion = "0.5.0"
 
+/// Set by the build-tool plugins: the name to write instead of the schema's. It differs when
+/// two schemas of a target have the same file name, which Swift doesn't accept. An environment
+/// variable, because capnp passes plugins no arguments.
+private let outputNameVariable = "CAPNPC_SWIFT_OUTPUT_NAME"
+
 /// Run the generator: readers and builders for every requested file and, with `values`,
 /// owned value types beside them. Exits the process.
 public func runCapnpcSwift(values: Bool) -> Never {
@@ -107,7 +112,8 @@ private func generate(values: Bool) {
             input.append(chunk)
         }
         let request = try RequestDecoder.decode(input)
-        let (files, warnings) = try SwiftGenerator(request: request).generate(values: values)
+        let (files, warnings) = try SwiftGenerator(request: request).generate(
+            values: values, outputName: ProcessInfo.processInfo.environment[outputNameVariable])
         for warning in warnings {
             FileHandle.standardError.write(Data("capnpc-swift: warning: \(warning)\n".utf8))
         }
