@@ -154,9 +154,35 @@ struct SwiftGenerator {
         return name
     }
 
-    // Struct and group readers take a `Reader` suffix; enums and constants keep their name.
+    // Struct and group readers take a `Reader` suffix; enums keep their name unless it is
+    // reserved, and constants always do.
     func localName(_ node: SchemaNode) throws -> String {
-        try identifier(declaredName(node) + (node.kind == 1 ? "Reader" : ""))
+        let declared = try declaredName(node)
+        switch node.kind {
+        case 1: return try identifier(declared + "Reader")
+        case 2: return try identifier(Self.typeName(declared))
+        default: return try identifier(declared)
+        }
+    }
+
+    // Type names that Swift or the generated code needs for itself. The code uses most of them
+    // unqualified (`UInt16(0)`, `Span<UInt8>`), so a generated type of that name would shadow
+    // them in its scope; `Outer.Type` and `Outer.Protocol` can't name a type at all.
+    // Readers, builders and owned values share the list, so an enum has one name everywhere.
+    // The list is part of the generated interface, as adding a name renames that type for everyone
+    // (ci/check-readers.py has a copy, so that it doesn't happen by accident);
+    // `Optional` and `Swift` are on it so that the code may start to use them.
+    static let reservedTypeNames: Set<String> = [
+        "Void", "Bool", "Int", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32",
+        "UInt64", "Float", "Double", "String", "Array", "Optional", "Span", "RawSpan", "UTF8Span",
+        "Hasher", "Hashable", "Sendable", "Copyable", "Escapable", "Self", "Type", "Protocol",
+        "Swift", "CapnpRuntime", "CapnpValues",
+    ]
+
+    // A reserved name gets a trailing underscore. capnp refuses underscores in schema names, so
+    // the result collides with no other name of a schema.
+    static func typeName(_ declared: String) -> String {
+        reservedTypeNames.contains(declared) ? declared + "_" : declared
     }
 
     // Follow lexical scopes only, not field references: recursive structs are legal.
@@ -365,15 +391,6 @@ struct SwiftGenerator {
         ]
     }
 
-    // Generated code names these unqualified (`UInt16(0)`, `CapnpRuntime.StructReader`), so an
-    // enum with one of these names would shadow them in its scope. `Type` and `Protocol` cannot
-    // be named through a qualified reference (`Outer.Type` is the metatype). capnp rejects
-    // underscores in names, so the `Capnp_` file namespaces cannot be shadowed.
-    static let reservedEnumNames: Set<String> = [
-        "Void", "Bool", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64",
-        "Float", "Double", "Swift", "CapnpRuntime", "Type", "Protocol",
-    ]
-
     // Checked here, at render time, and never in RequestDecoder: an imported file that is not
     // generated may declare enums Swift cannot represent.
     func renderEnum(
@@ -386,10 +403,6 @@ struct SwiftGenerator {
         guard !node.enumerants.isEmpty else {
             throw CompilerFailure(
                 "enum without enumerants is not representable in Swift: \(declared)")
-        }
-        guard !Self.reservedEnumNames.contains(declared) else {
-            throw CompilerFailure(
-                "enum name would shadow a Swift or CapnpRuntime name: \(declared)")
         }
         if let mismatch = node.memberDocMismatch {
             warnings.append(

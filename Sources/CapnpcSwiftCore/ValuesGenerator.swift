@@ -2,6 +2,7 @@
 // `X.capnp.values.swift` beside each requested file's readers and builders. Each struct becomes
 // a `Sendable`, `Hashable` Swift struct with the schema's name, which decodes from its reader and
 // encodes into its builder.
+// - A name that Swift or this code needs gets a trailing underscore: `Type_`, `.unknown_`.
 // - Scalars start at the schema default. Text is `String`, data `[UInt8]`, lists arrays, and a
 //   Void list its count. Struct fields are optional (nil is null); empty text, data and lists
 //   are written as null. List elements are always written.
@@ -40,7 +41,8 @@ extension SwiftGenerator {
                 "extension Capnp_\(String(file.id, radix: 16)) {",
             ]
         let cycles = try valueCycles()
-        var names: Set<String> = []
+        // `Foo` beside a struct `FooReader`: the readers' names are taken in this scope.
+        var names = Set(try children(of: file.id).flatMap(generatedTypeNames))
         for node in children(of: file.id) where node.kind == 1 {
             let name = try valueName(node)
             guard names.insert(name).inserted else {
@@ -54,21 +56,29 @@ extension SwiftGenerator {
 
     // MARK: - Names and types
 
-    /// A struct keeps its schema name; a group is named for its field, capitalized. Owned types
-    /// take bare names, so one must not shadow a name the generated code uses unqualified.
+    /// A struct keeps its schema name; a group is named for its field, capitalized. Both have to
+    /// leave `Which` to the unnamed union, wherever one may be added later.
     func valueName(_ node: SchemaNode) throws -> String {
         let declared = try declaredName(node)
         let name = node.group ? declared.prefix(1).uppercased() + declared.dropFirst() : declared
-        guard !Self.reservedValueNames.contains(name) else {
-            throw CompilerFailure("value type name would shadow a Swift or Capnp name: \(name)")
+        return try identifier(name == "Which" ? "Which_" : Self.typeName(name))
+    }
+
+    /// The name of a field's property or union case: its schema name, with an underscore after
+    /// one of the `taken` names, which the generated type declares itself.
+    func memberName(_ field: SchemaField, in node: SchemaNode, taken: Set<String>) throws -> String
+    {
+        guard taken.contains(field.name) else { return try identifier(field.name) }
+        let name = field.name + "_"
+        guard !node.fields.contains(where: { $0.name == name }) else {
+            throw CompilerFailure("duplicate field \(name) in node \(node.id)")
         }
         return try identifier(name)
     }
 
-    static let reservedValueNames: Set<String> = reservedEnumNames.union([
-        "String", "Int", "Array", "Optional", "Hasher", "RawSpan", "Span", "UTF8Span", "Sendable",
-        "Hashable", "CapnpValues", "Which", "Self",
-    ])
+    func caseName(_ field: SchemaField, in node: SchemaNode) throws -> String {
+        try memberName(field, in: node, taken: ["unknown"])
+    }
 
     func qualifiedValueName(_ id: UInt64, depth: Int = 0) throws -> String {
         guard depth < 64, let node = request.nodes[id] else {
@@ -207,12 +217,8 @@ extension SwiftGenerator {
         let reader = try qualifiedName(node.id)
         let builder = try qualifiedBuilderName(node.id)
         let union = node.discriminantCount > 0
-        var members: Set<String> = ["hashValue", "capnpMessage"]  // generated members
-        func member(_ field: SchemaField) throws {
-            guard members.insert(field.name).inserted, !(union && field.name == "which") else {
-                throw CompilerFailure("field name \(field.name) collides in value type \(name)")
-            }
-        }
+        var taken: Set<String> = ["hashValue", "capnpMessage"]  // generated members
+        if union { taken.insert("which") }
         var lines = docLines(node.doc)
         lines += [
             availability,
@@ -223,17 +229,17 @@ extension SwiftGenerator {
         var encode: [String] = []
         var size: [String] = []  // mirrors `encode`: the words its objects take
         for field in node.fields where field.discriminant == UInt16.max {
-            try member(field)
-            let id = try identifier(field.name)
+            let id = try memberName(field, in: node, taken: taken)
+            let schemaID = try identifier(field.name)  // in the reader and the builder
             let upper = field.name.prefix(1).uppercased() + field.name.dropFirst()
             let doc = docLines(field.doc).map { "    " + $0 }
             if let groupID = field.groupID {
                 let type = try qualifiedValueName(groupID)
                 lines += doc + ["    public var \(id): \(type) = \(type)()"]
                 stored.append(id)
-                decode.append("self.\(id) = \(type)(_capnpReader: r.\(id), depth: depth)")
+                decode.append("self.\(id) = \(type)(_capnpReader: r.\(schemaID), depth: depth)")
                 encode += [
-                    "do {", "    var group = b.\(id)()",
+                    "do {", "    var group = b.\(schemaID)()",
                     "    self.\(id)._capnpBuild(into: &group, depth: depth)", "}",
                 ]
                 size.append("words &+= self.\(id)._capnpContentWords(depth: depth)")
@@ -246,7 +252,7 @@ extension SwiftGenerator {
                 lines +=
                     doc + ["    public var \(id): \(scalar.swift) = \(field.defaultExpression)"]
                 stored.append(id)
-                decode.append("self.\(id) = r.\(id)")
+                decode.append("self.\(id) = r.\(schemaID)")
                 encode.append("b.\(try identifier("set" + upper))(self.\(id))")
             case .enumeration:
                 let raw = "_capnpRaw_\(field.name)"
@@ -271,8 +277,8 @@ extension SwiftGenerator {
                 stored.append(id)
                 decode.append(
                     isText
-                        ? "self.\(id) = String(copying: r.\(id).utf8)"
-                        : "self.\(id) = CapnpValues._capnpBytes(r.\(id))")
+                        ? "self.\(id) = String(copying: r.\(schemaID).utf8)"
+                        : "self.\(id) = CapnpValues._capnpBytes(r.\(schemaID))")
                 encode.append(
                     "if !self.\(id).isEmpty { b.\(try identifier("set" + upper))(self.\(id).\(isText ? "utf8Span" : "span")) }"
                 )
@@ -295,7 +301,7 @@ extension SwiftGenerator {
                     stored.append(id)
                 }
                 decode += structDecode(
-                    "self.\(id) = \(type)(_capnpReader: r.\(id), depth: depth + 1)",
+                    "self.\(id) = \(type)(_capnpReader: r.\(schemaID), depth: depth + 1)",
                     offset: field.offset)
                 encode += [
                     "if let value = self.\(id) {",
@@ -324,7 +330,7 @@ extension SwiftGenerator {
                         ]
                     stored.append(raw)
                     decode.append(
-                        "self.\(raw) = \(try listDecode(element, "r.\(id)", depth: "depth", level: 0))"
+                        "self.\(raw) = \(try listDecode(element, "r.\(schemaID)", depth: "depth", level: 0))"
                     )
                     encode += try listFieldEncode(
                         element, value: "self.\(raw)", init: try identifier("init" + upper))
@@ -335,7 +341,7 @@ extension SwiftGenerator {
                 lines += doc + ["    public var \(id): \(type) = \(empty)"]
                 stored.append(id)
                 let decoded =
-                    "self.\(id) = \(try listDecode(element, "r.\(id)", depth: "depth", level: 0))"
+                    "self.\(id) = \(try listDecode(element, "r.\(schemaID)", depth: "depth", level: 0))"
                 if let levels = structList(element) {
                     decode += [
                         "if depth + \(levels + 1) <= CapnpValues._capnpValueDepthLimit {",
@@ -514,7 +520,7 @@ extension SwiftGenerator {
     func unionSize(_ node: SchemaNode, value: String) throws -> [String] {
         var cases: [String] = []
         for field in node.fields where field.discriminant != UInt16.max {
-            let id = try identifier(field.name)
+            let id = try caseName(field, in: node)
             if field.groupID != nil {
                 cases += [
                     "case .\(id)(let member):",
@@ -712,10 +718,7 @@ extension SwiftGenerator {
         var equal: [String] = []
         var hash: [String] = []
         for field in node.fields where field.discriminant != UInt16.max {
-            guard field.name != "unknown" else {
-                throw CompilerFailure("union member name unknown collides in \(name)")
-            }
-            let id = try identifier(field.name)
+            let id = try caseName(field, in: node)
             lines += docLines(field.doc).map { "    " + $0 }
             if let groupID = field.groupID {
                 lines.append("    case \(id)(\(try qualifiedValueName(groupID)))")
@@ -764,7 +767,7 @@ extension SwiftGenerator {
         guard let field = node.fields.first(where: { $0.discriminant == 0 }) else {
             throw CompilerFailure("union without a member 0 in node \(node.id)")
         }
-        let id = try identifier(field.name)
+        let id = try caseName(field, in: node)
         if let groupID = field.groupID { return ".\(id)(\(try qualifiedValueName(groupID))())" }
         switch field.type {
         case .scalar(.void): return ".\(id)"
@@ -782,29 +785,30 @@ extension SwiftGenerator {
     func unionDecode(_ node: SchemaNode, assign: String) throws -> [String] {
         var lines = ["switch r._capnpWhich {"]
         for field in node.fields where field.discriminant != UInt16.max {
-            let id = try identifier(field.name)
-            lines.append("case .some(.\(id)):")
+            let id = try caseName(field, in: node)
+            let schemaID = try identifier(field.name)
+            lines.append("case .some(.\(schemaID)):")
             var body: [String]
             if let groupID = field.groupID {
                 body = [
-                    "\(assign) = .\(id)(\(try qualifiedValueName(groupID))(_capnpReader: r.\(id), depth: depth))"
+                    "\(assign) = .\(id)(\(try qualifiedValueName(groupID))(_capnpReader: r.\(schemaID), depth: depth))"
                 ]
             } else {
                 switch field.type {
                 case .scalar(.void): body = ["\(assign) = .\(id)"]
-                case .scalar: body = ["\(assign) = .\(id)(r.\(id))"]
+                case .scalar: body = ["\(assign) = .\(id)(r.\(schemaID))"]
                 case .enumeration: body = ["\(assign) = .\(id)(raw: r._capnpRaw_\(field.name))"]
-                case .text: body = ["\(assign) = .\(id)(String(copying: r.\(id).utf8))"]
-                case .data: body = ["\(assign) = .\(id)(CapnpValues._capnpBytes(r.\(id)))"]
+                case .text: body = ["\(assign) = .\(id)(String(copying: r.\(schemaID).utf8))"]
+                case .data: body = ["\(assign) = .\(id)(CapnpValues._capnpBytes(r.\(schemaID)))"]
                 case .structure(let typeID):
                     let type = try qualifiedValueName(typeID)
                     body = ["var member: \(type)? = nil"]
                     body += structDecode(
-                        "member = \(type)(_capnpReader: r.\(id), depth: depth + 1)",
+                        "member = \(type)(_capnpReader: r.\(schemaID), depth: depth + 1)",
                         offset: field.offset)
                     body.append("\(assign) = .\(id)(member)")
                 case .list(let element):
-                    let decoded = try listDecode(element, "r.\(id)", depth: "depth", level: 0)
+                    let decoded = try listDecode(element, "r.\(schemaID)", depth: "depth", level: 0)
                     if let levels = structList(element) {
                         body = [
                             "if depth + \(levels + 1) <= CapnpValues._capnpValueDepthLimit {",
@@ -834,7 +838,7 @@ extension SwiftGenerator {
     func unionEncode(_ node: SchemaNode, value: String) throws -> [String] {
         var lines = ["switch \(value) {"]
         for field in node.fields where field.discriminant != UInt16.max {
-            let id = try identifier(field.name)
+            let id = try caseName(field, in: node)
             let upper = field.name.prefix(1).uppercased() + field.name.dropFirst()
             let setWhich = "b._capnpSetWhich(\(field.discriminant))"
             if field.groupID != nil {

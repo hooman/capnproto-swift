@@ -1,12 +1,12 @@
 // Host driver for owned value types (ARCHITECTURE.md, "Owned value types"), written against the
 // intended generated API before the generator change (answer key). ci/check-readers.py compiles
-// it with the readers, builders and values files of readers.capnp, builders.capnp, enums.capnp
-// and values.capnp, and holds
-// the expected results.
+// it with the readers, builders and values files of readers.capnp, builders.capnp, enums.capnp,
+// values.capnp and names.capnp, and holds the expected results.
 //
 // Arguments:
 // - `round:<Type>:<in>:<out>`: decode the framed message `in` into a `Type` value, encode it,
 //   check that the encoding decodes back to an equal value, and write it to `out`.
+// - `names:<in>`: names.capnp's Names, under the names its owned values have in Swift.
 // - `keys`: equality, depth and Sendable keys that need no message.
 // - `deep:<in>`: `in` is a Node chain deeper than 64 levels. Views read it with the nesting
 //   limit raised; the owned decoder must still throw .nestingLimit.
@@ -37,6 +37,7 @@ typealias R = Capnp_9eb32e19f86f3a01
 typealias B = Capnp_b0b1d0e2c3a4f501
 typealias E = Capnp_e0e5000000000001
 typealias V = Capnp_a1b2c3d4e5f60701
+typealias N = Capnp_a1b2c3d4e5f60801
 
 func load(_ path: Substring) -> [UInt8] {
     [UInt8](try! Data(contentsOf: URL(fileURLWithPath: String(path))))
@@ -93,6 +94,11 @@ func roundTrip(_ type: Substring, _ bytes: [UInt8]) throws -> [UInt8] {
     case "Place":
         return try round(
             bytes, { s throws(ReadError) in try V.Place(capnp: s) },
+            { v throws(BuildError) in try v.capnpMessage() },
+            { v throws(BuildError) in try v._capnpEncodedByteCount() })
+    case "Names":
+        return try round(
+            bytes, { s throws(ReadError) in try N.Names(capnp: s) },
             { v throws(BuildError) in try v.capnpMessage() },
             { v throws(BuildError) in try v._capnpEncodedByteCount() })
     default: preconditionFailure("unknown type \(type)")
@@ -311,6 +317,31 @@ func keys() throws {
     print("PASS owned value keys: \(checks)")
 }
 
+/// Each renamed type, property and case reads the field the schema gives that name.
+func names(_ bytes: [UInt8]) throws {
+    let value = try N.Names(capnp: bytes.span.bytes)
+    let type: N.NamesReader.Type_? = value.type
+    precondition(type == .`self` && value.types == [.some(.none), .`init`])
+    precondition(value.ints == [N.Int_.array] && N.int == .array)
+    precondition(value.which_ == "w" && value.hashValue_ == 8)
+    let message: [N.Names.Protocol_] = value.capnpMessage_
+    precondition(message.map(\.string) == ["m"] && message.map(\.type) == [.some(.none)])
+    let group: N.Names.Self_ = value.`self`
+    precondition(group.int == -6 && group.span == [7])
+    precondition(value.array == N.Names.Array_.unknown_(9))
+    guard case .unknown_(let member?) = value.which else {
+        preconditionFailure("the member named unknown was not decoded")
+    }
+    precondition(member.string == "u" && member.type == .`init`)
+    precondition(member.which, "no unnamed union, so no underscore")
+    precondition(N.Names().hashValue_ == 7 && N.Names().type == .`init`)
+    precondition(N.Names().which == .unknown_(nil), "the member 0 is the default")
+    precondition(N.Names.Which.unknown(0) != .unknown_(nil), "two cases, not one")
+    var other = value
+    other.hashValue_ = 9
+    precondition(other != value, "a renamed member counts for equality")
+}
+
 /// The owned decoder never produces a value deeper than 64 levels, whatever the options say.
 func deepDecode(_ bytes: [UInt8]) {
     let options = ReaderOptions(nestingLimit: 1000)
@@ -353,6 +384,8 @@ struct ValuesMain {
             case "round":
                 let encoded = try roundTrip(parts[1], load(parts[2]))
                 try Data(encoded).write(to: URL(fileURLWithPath: String(parts[3])))
+            case "names":
+                try names(load(parts[1]))
             case "keys":
                 try keys()
             case "deep":

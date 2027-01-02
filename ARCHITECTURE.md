@@ -181,9 +181,12 @@ rendered struct's fields drops that struct's member comments and prints a
 `capnpc-swift: warning:` on stderr. Structural corruption inside `sourceInfo`, such as a
 bad pointer, still fails the request like any other malformed message. Enums become Swift
 enums with a `UInt16` raw value; an enum field's getter wraps a `_capnpRaw_` accessor that
-applies the schema default, so unknown ordinals read as `nil` but stay readable. Enums
-Swift cannot represent (no enumerants, or a name that would shadow one the generated code
-uses unqualified) and duplicate generated type names are diagnosed when the declaration is
+applies the schema default, so unknown ordinals read as `nil` but stay readable. An enum
+whose name Swift can't use for it, or that would shadow one the generated code uses
+unqualified, gets a trailing underscore (`reservedTypeNames`; capnp allows no underscores in
+a schema, so nothing collides); owned value types follow the same list. A file is not refused
+for a reserved name, because whoever generates Swift often can't change the schema. Enums without
+enumerants and duplicate generated type names are diagnosed when the declaration is
 rendered, never while decoding, so an imported file that is not generated may contain them.
 Scalar and enum constants render as computed `static var`s, with no global storage or lazy
 initialization, reusing the field-default expressions; floats are written by bit pattern.
@@ -245,7 +248,10 @@ the list helpers; `CapnpRuntime` gains only `Error` conformances, `StructReader.
 
 Each struct becomes a struct with the schema name and stored properties; a group becomes a
 nested struct, a named union an enum, and an unnamed union a nested `Which` enum with
-`.unknown(UInt16)`. Swift rejects a struct that contains itself, so a struct field whose type is
+`.unknown(UInt16)`. What the type declares itself keeps its name, and a field or member of that
+name gets the underscore (`which_`, `.unknown_`), though not in the reader.
+
+Swift rejects a struct that contains itself, so a struct field whose type is
 in the same reference cycle (Tarjan's algorithm over struct fields, union members and groups) is
 boxed: a `CapnpBox`, an indirect enum, behind a computed property, or an `indirect` union case.
 Lists need no box. Generated readers can't see null, but `_capnpStructReader` and

@@ -10,8 +10,19 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 ## [Unreleased]
 
+### Added
+
+- A name that Swift or the generated code needs for itself no longer stops a schema: the type
+  gets a trailing underscore, so an enum `Type` becomes `Type_`. In owned values the same goes
+  for the members `which`, `hashValue`, `capnpMessage` and `unknown`. The README lists them.
+
 ### Changed
 
+- **Breaking, rarely:** some of these names worked before, depending on where they stood, and
+  are renamed now as well, so that a name doesn't depend on its surroundings: an enum named `Int`,
+  `String`, `Array`, `Optional`, `Span`, `RawSpan`, `UTF8Span`, `Hasher`, `Hashable`, `Sendable`,
+  `Copyable`, `Escapable`, `Self` or `CapnpValues`, and an owned struct or group named `Copyable`
+  or `Escapable`.
 - Faster in a client's release build: the generic reader, builder and owned-value paths
   are `@inlinable`, so they specialize across the module boundary instead of running through
   protocol witnesses and runtime generic metadata. On an M1 Pro, owned-value decode of the
@@ -35,8 +46,12 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 - Owned values: a group that is a member of a *named* union is generated. Before, the code
   used its type without declaring it, and didn't compile.
-- Owned values: a group named `self` is refused with a message instead of generating code
-  that doesn't compile.
+- Owned values: a group named `self` no longer generates code that doesn't compile; its type is
+  `Self_`.
+- An enum named `Int`, `Span`, `UTF8Span`, `Sendable`, `Copyable` or `Escapable` outside a struct
+  no longer generates code that, in most files, doesn't compile (see Added).
+- Owned values: a struct `Foo` beside a struct `FooReader` or `FooBuilder` is refused with a
+  message instead of generating code that doesn't compile.
 - The build plugins accept schemas of the same file name in different folders. Before, Swift
   stopped with `filename "types.capnp.swift" used twice`. Such files are generated under
   their whole path, `a-types.capnp.swift`; all others keep their name.
