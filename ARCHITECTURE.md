@@ -185,7 +185,7 @@ applies the schema default, so unknown ordinals read as `nil` but stay readable.
 whose name Swift can't use for it, or that would shadow one the generated code uses
 unqualified, gets a trailing underscore (`reservedTypeNames`; capnp allows no underscores in
 a schema, so nothing collides); owned value types follow the same list. A file is not refused
-for a name, because whoever generates Swift often can't change the schema. Enums without
+for a reserved name, because whoever generates Swift often can't change the schema. Enums without
 enumerants and duplicate generated type names are diagnosed when the declaration is
 rendered, never while decoding, so an imported file that is not generated may contain them.
 Scalar and enum constants render as computed `static var`s, with no global storage or lazy

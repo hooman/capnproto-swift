@@ -1029,7 +1029,7 @@ for name, text in [('nowhere', b'()'), ('people', b'(spot = (city = (name = "Ur"
     round_trips.append(('Place', source, 'values.capnp'))
 names_text = (b'(type = self, types = [none, init], ints = [array], which = "w", hashValue = 8, '
               b'capnpMessage = [(string = "m", type = none)], self = (int = -6, span = 0x"07"), '
-              b'array = (unknown = 9), unknown = (string = "u", type = init))')
+              b'array = (unknown = 9), unknown = (string = "u", type = init, which = true))')
 for name, text in [('empty', b'()'), ('full', names_text), ('other', b'(other = none, array = (unsafe = void))')]:
     source = owned / f'names-{name}.bin'
     source.write_bytes(run([capnp, 'encode', fixture / 'names.capnp', 'Names'], data=text))
@@ -1149,6 +1149,24 @@ def compile_names(numbered):
          named / f'names-{place}.capnp.swift', named / f'names-{place}.capnp.values.swift'])
 with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
     list(pool.map(compile_names, enumerate(places.items())))
+# The names with an underscore are part of the generated interface: none too many, and none too few.
+reserved = set('''Void Bool Int Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64 Float Double String Array Optional Span
+    RawSpan UTF8Span Hasher Hashable Sendable Copyable Escapable Self Type Protocol Swift CapnpRuntime
+    CapnpValues'''.split())
+for place, kind, suffix, expected in [
+        ('enum', 'enum', '', reserved), ('nested-enum', 'enum', '', reserved),
+        ('struct', 'struct', '.values', reserved | {'Which'}), ('nested-struct', 'struct', '.values', reserved | {'Which'}),
+        ('field', 'var', '.values', {'which', 'hashValue', 'capnpMessage'}), ('member', 'var', '.values', set()),
+        ('member', 'case', '.values', {'unknown'}), ('enumerant', 'case', '', set()), ('constant', 'static var', '', set())]:
+    source = (named / f'names-{place}.capnp{suffix}.swift').read_text()
+    renamed = set(re.findall(rf'^ *(?:public )?{kind} `(\w+)_`', source, re.M))
+    assert renamed == expected, f'{place}: renamed {sorted(renamed ^ expected)}'
+# capnp allows no underscore in a schema, so only a request that something else wrote can have both names.
+both = work / 'names-both.capnp'
+both.write_text('@0xbedead12345678af; struct S { hashValue @0 :UInt8; hashValueX @1 :UInt8; }')
+request = run([capnp, 'compile', '-o-', both.name])
+run([values_plugin], data=request)
+run([values_plugin], data=request.replace(b'hashValueX', b'hashValue_'), reject=r'capnpc-swift:.*duplicate field hashValue_')
 print(f'PASS: names ({len(type_names)} of types and {len(member_names)} of members, in {len(places)} places)', flush=True)
 
 if not args.host_only:

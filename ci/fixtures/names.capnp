@@ -9,7 +9,7 @@ const int :Int = array;
 
 struct Names {
   enum Type { self @0; init @1; none @2; }
-  struct Protocol { string @0 :Text; type @1 :Type; }
+  struct Protocol { string @0 :Text; type @1 :Type; which @2 :Bool; }
 
   type @0 :Type = init;
   types @1 :List(Type);

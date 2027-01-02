@@ -167,9 +167,10 @@ struct SwiftGenerator {
 
     // Type names that Swift or the generated code needs for itself. The code uses most of them
     // unqualified (`UInt16(0)`, `Span<UInt8>`), so a generated type of that name would shadow
-    // them in its scope; `Outer.Type`, `Outer.Protocol` and `Self` can't name a type at all.
+    // them in its scope; `Outer.Type` and `Outer.Protocol` can't name a type at all.
     // Readers, builders and owned values share the list, so an enum has one name everywhere.
-    // The list is part of the generated interface, as adding a name renames that type for everyone;
+    // The list is part of the generated interface, as adding a name renames that type for everyone
+    // (ci/check-readers.py has a copy, so that it doesn't happen by accident);
     // `Optional` and `Swift` are on it so that the code may start to use them.
     static let reservedTypeNames: Set<String> = [
         "Void", "Bool", "Int", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32",

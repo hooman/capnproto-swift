@@ -18,10 +18,11 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 
 ### Changed
 
-- **Breaking, rarely:** if you use only readers and builders, an enum named `String`, `Array`,
-  `Optional`, `Hasher`, `Hashable`, `RawSpan`, `Self` or `CapnpValues` worked under that name, and
-  is now `String_` and so on, the same as with owned values. So did an enum named `Int`, `Span`,
-  `UTF8Span`, `Sendable`, `Copyable` or `Escapable` inside a struct.
+- **Breaking, rarely:** some of these names worked before, depending on where they stood, and
+  are renamed now as well, so that a name doesn't depend on its surroundings: an enum named `Int`,
+  `String`, `Array`, `Optional`, `Span`, `RawSpan`, `UTF8Span`, `Hasher`, `Hashable`, `Sendable`,
+  `Copyable`, `Escapable`, `Self` or `CapnpValues`, and an owned struct or group named `Copyable`
+  or `Escapable`.
 - Faster in a client's release build: the generic reader, builder and owned-value paths
   are `@inlinable`, so they specialize across the module boundary instead of running through
   protocol witnesses and runtime generic metadata. On an M1 Pro, owned-value decode of the
@@ -48,7 +49,7 @@ Releases are cut by the `release` workflow, which requires an entry here headed
 - Owned values: a group named `self` no longer generates code that doesn't compile; its type is
   `Self_`.
 - An enum named `Int`, `Span`, `UTF8Span`, `Sendable`, `Copyable` or `Escapable` outside a struct
-  no longer generates code that doesn't compile (see Added).
+  no longer generates code that, in most files, doesn't compile (see Added).
 - Owned values: a struct `Foo` beside a struct `FooReader` or `FooBuilder` is refused with a
   message instead of generating code that doesn't compile.
 - The build plugins accept schemas of the same file name in different folders. Before, Swift

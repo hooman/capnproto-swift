@@ -445,7 +445,7 @@ The generator diagnoses, in the files it generates:
 - text, data, struct, list and AnyPointer constants
 - enums without enumerants
 - two generated types with the same Swift name in one scope (struct `E` and enum `EReader`; with
-  owned values also struct `E` and struct `EReader`)
+  owned values also struct `E` and struct `EReader` outside other structs)
 
 An unused interface in an imported file doesn't block generation.
 
@@ -457,10 +457,11 @@ Cap'n Proto doesn't allow underscores in a schema, so such a name never meets an
 |---|---|
 | an enum, or an owned struct or group, named `Void`, `Bool`, `Int`, `Float`, `Double`, a sized integer such as `UInt16`, `String`, `Array`, `Optional`, `Span`, `RawSpan`, `UTF8Span`, `Hasher`, `Hashable`, `Sendable`, `Copyable`, `Escapable`, `Self`, `Type`, `Protocol`, `Swift`, `CapnpRuntime` or `CapnpValues` | `Type_` |
 | an owned struct or group named `Which` | `Which_` |
-| in owned values, a field `hashValue` or `capnpMessage`, or `which` beside an unnamed union | `which_` |
+| in owned values, a field `hashValue` or `capnpMessage`, or `which` beside an unnamed union, unless it is a member of a union | `which_` |
 | in owned values, a union member `unknown` | `.unknown_` |
 
-Readers and builders add a suffix to a struct's name, so a struct `Type` is `TypeReader` and
+The type of an owned group or named union has the field's name with a capital letter, so a group
+`self` is a property `self` of type `Self_`. Readers and builders add a suffix to a struct's name, so a struct `Type` is `TypeReader` and
 `TypeBuilder` there, and `Type_` only as an owned value.
 
 Not provided yet: multi-segment output, `Codable` for owned values, RPC, a streaming

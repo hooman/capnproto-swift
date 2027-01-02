@@ -333,8 +333,13 @@ func names(_ bytes: [UInt8]) throws {
         preconditionFailure("the member named unknown was not decoded")
     }
     precondition(member.string == "u" && member.type == .`init`)
+    precondition(member.which, "no unnamed union, so no underscore")
     precondition(N.Names().hashValue_ == 7 && N.Names().type == .`init`)
+    precondition(N.Names().which == .unknown_(nil), "the member 0 is the default")
     precondition(N.Names.Which.unknown(0) != .unknown_(nil), "two cases, not one")
+    var other = value
+    other.hashValue_ = 9
+    precondition(other != value, "a renamed member counts for equality")
 }
 
 /// The owned decoder never produces a value deeper than 64 levels, whatever the options say.
